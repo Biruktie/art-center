@@ -1,0 +1,33 @@
+# OS & Editors
+.DS_Store
+Thumbs.db
+.idea/
+*.iml
+.vscode/
+*.swp
+
+# Environment secrets
+.env
+.env.local
+.env.*.local
+!.env.example
+
+# Frontend (Next.js / Node)
+frontend/node_modules/
+frontend/.next/
+frontend/out/
+frontend/coverage/
+frontend/*.tsbuildinfo
+
+# Backend (Java / Maven)
+backend/target/
+backend/.mvn/wrapper/maven-wrapper.jar
+*.log
+
+# Discovery (Python)
+discovery/.venv/
+discovery/__pycache__/
+discovery/**/__pycache__/
+discovery/.pytest_cache/
+discovery/.ruff_cache/
+discovery/*.egg-info/

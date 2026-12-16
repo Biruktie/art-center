@@ -1,0 +1,27 @@
+{
+  "info": {
+    "name": "ArtCenter API (Baseline)",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Starter Postman collection for verifying local ArtCenter services."
+  },
+  "item": [
+    {
+      "name": "Backend Health",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/v1/health"
+      }
+    },
+    {
+      "name": "Discovery Health",
+      "request": {
+        "method": "GET",
+        "url": "{{discoveryUrl}}/health"
+      }
+    }
+  ],
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:8080" },
+    { "key": "discoveryUrl", "value": "http://localhost:8001" }
+  ]
+}

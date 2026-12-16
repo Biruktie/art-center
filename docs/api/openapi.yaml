@@ -1,0 +1,154 @@
+openapi: 3.0.3
+info:
+  title: ArtCenter Core REST API
+  version: 0.1.0
+  description: >
+    Initial API contract baseline (ART-119) for the ArtCenter modular monolith.
+    All protected operations enforce server-side authentication and authorization.
+servers:
+  - url: http://localhost:8080/api/v1
+    description: Local Spring Boot server
+  - url: http://localhost:3000/api/v1
+    description: Proxied via Next.js frontend
+paths:
+  /health:
+    get:
+      summary: Service & subsystem readiness probe
+      tags: [Operations]
+      responses:
+        "200":
+          description: Service is healthy
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+  /auth/register:
+    post:
+      summary: Register a new user account (initiates email & SMS OTP verification)
+      tags: [Identity]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RegisterRequest"
+      responses:
+        "201":
+          description: Account created in pending-verification state
+        "400":
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "409":
+          description: Duplicate email or verified phone number
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /auth/login:
+    post:
+      summary: Authenticate with email and password (sets HttpOnly JWT cookies)
+      tags: [Identity]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginRequest"
+      responses:
+        "200":
+          description: Authenticated session established
+        "401":
+          description: Invalid credentials or unverified account
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /artworks:
+    get:
+      summary: Search and filter published public artworks
+      tags: [Discovery]
+      parameters:
+        - name: q
+          in: query
+          schema:
+            type: string
+        - name: category
+          in: query
+          schema:
+            type: string
+        - name: sort
+          in: query
+          schema:
+            type: string
+            enum: [relevance, newest, oldest, price_asc, price_desc, popular]
+      responses:
+        "200":
+          description: Paginated list of artworks
+components:
+  schemas:
+    HealthResponse:
+      type: object
+      required: [status, service, timestamp, discoveryStatus]
+      properties:
+        status:
+          type: string
+          example: UP
+        service:
+          type: string
+          example: artcenter-backend
+        timestamp:
+          type: string
+          format: date-time
+        discoveryStatus:
+          type: string
+          example: DEGRADED_FALLBACK
+    RegisterRequest:
+      type: object
+      required: [firstName, lastName, email, phoneNumber, password]
+      properties:
+        firstName:
+          type: string
+        lastName:
+          type: string
+        email:
+          type: string
+          format: email
+        phoneNumber:
+          type: string
+          example: "+251912345678"
+        password:
+          type: string
+          minLength: 10
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+    ApiError:
+      type: object
+      required: [timestamp, status, error, message, path]
+      properties:
+        timestamp:
+          type: string
+          format: date-time
+        status:
+          type: integer
+        error:
+          type: string
+        code:
+          type: string
+        message:
+          type: string
+        path:
+          type: string
+        fieldErrors:
+          type: object
+          additionalProperties:
+            type: string

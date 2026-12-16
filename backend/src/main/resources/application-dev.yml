@@ -1,0 +1,4 @@
+logging:
+  level:
+    com.artcenter: DEBUG
+    org.springframework.security: INFO

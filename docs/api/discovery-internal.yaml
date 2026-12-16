@@ -1,0 +1,73 @@
+openapi: 3.0.3
+info:
+  title: ArtCenter Internal Discovery API
+  version: 0.1.0
+  description: >
+    Authenticated internal contract between Spring Boot (discovery module)
+    and the Python FastAPI discovery component (ART-106).
+servers:
+  - url: http://localhost:8001
+paths:
+  /health:
+    get:
+      summary: Discovery service liveness probe
+      responses:
+        "200":
+          description: Healthy
+  /v1/recommendations:
+    post:
+      summary: Rank candidate artworks for a user profile and signals
+      security:
+        - InternalToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [userId, candidateArtworkIds]
+              properties:
+                userId:
+                  type: string
+                preferredCategories:
+                  type: array
+                  items:
+                    type: string
+                candidateArtworkIds:
+                  type: array
+                  items:
+                    type: string
+                limit:
+                  type: integer
+                  default: 12
+      responses:
+        "200":
+          description: Ordered artwork IDs with scores
+  /v1/similarity/search:
+    post:
+      summary: Find visually similar public artworks from a reference image
+      security:
+        - InternalToken: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                limit:
+                  type: integer
+                  default: 8
+      responses:
+        "200":
+          description: Ranked visually similar artwork IDs (advisory only)
+components:
+  securitySchemes:
+    InternalToken:
+      type: apiKey
+      in: header
+      name: X-Internal-Token

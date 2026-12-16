@@ -1,0 +1,316 @@
+@import "tailwindcss";
+
+/* Local bundled fonts (public/fonts/) */
+@font-face {
+  font-family: "Fraunces";
+  font-style: italic;
+  font-weight: 300 900;
+  font-display: swap;
+  src: url("/fonts/fraunces-0.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Fraunces";
+  font-style: normal;
+  font-weight: 300 900;
+  font-display: swap;
+  src: url("/fonts/fraunces-1.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Cormorant Garamond";
+  font-style: italic;
+  font-weight: 300 700;
+  font-display: swap;
+  src: url("/fonts/cormorant-0.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Cormorant Garamond";
+  font-style: normal;
+  font-weight: 300 700;
+  font-display: swap;
+  src: url("/fonts/cormorant-1.woff2") format("woff2");
+}
+@font-face {
+  font-family: "DM Serif Display";
+  font-style: italic;
+  font-weight: 400;
+  font-display: swap;
+  src: url("/fonts/dmserif-0.woff2") format("woff2");
+}
+@font-face {
+  font-family: "DM Serif Display";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("/fonts/dmserif-1.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 300 800;
+  font-display: swap;
+  src: url("/fonts/inter-0.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Manrope";
+  font-style: normal;
+  font-weight: 300 800;
+  font-display: swap;
+  src: url("/fonts/manrope-0.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Noto Serif Ethiopic";
+  font-style: normal;
+  font-weight: 400 800;
+  font-display: swap;
+  src: url("/fonts/notoethiopic-0.woff2") format("woff2");
+  unicode-range: U+030E, U+1200-1399, U+2D80-2DDE, U+AB01-AB2E, U+1E7E0-1E7FE;
+}
+
+/* Unified Nocturne (dark default) + Atelier (light) design tokens */
+:root {
+  --paper: 9 9 12;
+  --ink: 238 232 220;
+  --stone: 150 144 134;
+  --panel: 22 22 28;
+  --accent: 212 175 55;
+  --accent-2: 255 226 140;
+  --f-display: "Cormorant Garamond", "Noto Serif Ethiopic", Georgia, serif;
+  --f-body: "Manrope", "Noto Serif Ethiopic", system-ui, sans-serif;
+  --sec: 7rem;
+  --gap: 2rem;
+}
+
+[data-mode="dusk"] {
+  --paper: 30 28 36;
+  --ink: 244 238 228;
+  --stone: 164 158 148;
+  --panel: 46 43 54;
+}
+
+[data-mode="light"] {
+  --paper: 245 241 234;
+  --ink: 20 18 16;
+  --stone: 120 112 102;
+  --panel: 255 255 255;
+}
+
+[data-font="fraunces"] {
+  --f-display: "Fraunces", "Noto Serif Ethiopic", Georgia, serif;
+  --f-body: "Inter", "Noto Serif Ethiopic", system-ui, sans-serif;
+}
+
+[data-font="modern"] {
+  --f-display: "DM Serif Display", "Noto Serif Ethiopic", Georgia, serif;
+  --f-body: "Manrope", "Noto Serif Ethiopic", system-ui, sans-serif;
+}
+
+[data-density="compact"] {
+  --sec: 4.5rem;
+  --gap: 1.25rem;
+}
+
+@theme inline {
+  --color-paper: rgb(var(--paper));
+  --color-ink: rgb(var(--ink));
+  --color-accent: rgb(var(--accent));
+  --color-accent2: rgb(var(--accent-2));
+  --color-stone: rgb(var(--stone));
+  --color-panel: rgb(var(--panel));
+  --font-display: var(--f-display);
+  --font-sans: var(--f-body);
+}
+
+[hidden] {
+  display: none !important;
+}
+
+html {
+  background: rgb(var(--paper));
+  color: rgb(var(--ink));
+  scroll-behavior: smooth;
+}
+
+body {
+  font-family: var(--f-body);
+  background: rgb(var(--paper));
+  color: rgb(var(--ink));
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+}
+
+::selection {
+  background: rgb(var(--accent));
+  color: rgb(var(--paper));
+}
+
+.sec {
+  padding-top: var(--sec);
+  padding-bottom: var(--sec);
+}
+
+.gap-flex {
+  gap: var(--gap);
+}
+
+.rule {
+  border-color: rgb(var(--ink) / 0.14);
+}
+
+.label {
+  font-size: 0.7rem;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  font-weight: 600;
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+.glass {
+  background: rgb(var(--panel) / 0.72);
+  backdrop-filter: blur(20px) saturate(140%);
+  -webkit-backdrop-filter: blur(20px) saturate(140%);
+  border: 1px solid rgb(var(--ink) / 0.12);
+}
+
+.ulink {
+  background: linear-gradient(currentColor, currentColor) 0 100% / 0 1px no-repeat;
+  transition: background-size 0.45s cubic-bezier(0.2, 0.7, 0.1, 1);
+}
+
+.ulink:hover,
+.ulink.is-active {
+  background-size: 100% 1px;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  border-radius: 999px;
+  padding: 0.85rem 1.55rem;
+  font-weight: 600;
+  font-size: 0.88rem;
+  transition: transform 0.25s, background 0.3s, color 0.3s, border-color 0.3s;
+}
+
+.btn-ink {
+  background: rgb(var(--accent));
+  color: #120f08;
+}
+
+[data-mode="light"] .btn-ink {
+  background: rgb(var(--ink));
+  color: rgb(var(--paper));
+}
+
+.btn-ink:hover {
+  transform: translateY(-1px);
+  opacity: 0.92;
+}
+
+.btn-line {
+  border: 1px solid rgb(var(--ink) / 0.3);
+}
+
+.btn-line:hover {
+  border-color: rgb(var(--accent));
+  color: rgb(var(--accent));
+}
+
+.field {
+  border: 1px solid rgb(var(--ink) / 0.18);
+  background: rgb(var(--ink) / 0.04);
+  border-radius: 14px;
+  padding: 0.85rem 1rem;
+  width: 100%;
+  outline: none;
+  transition: border-color 0.25s, box-shadow 0.25s;
+}
+
+.field:focus {
+  border-color: rgb(var(--accent));
+  box-shadow: 0 0 0 3px rgb(var(--accent) / 0.18);
+}
+
+.chip {
+  border: 1px solid rgb(var(--ink) / 0.18);
+  border-radius: 999px;
+  padding: 0.42rem 0.95rem;
+  font-size: 0.8rem;
+  transition: all 0.25s;
+  white-space: nowrap;
+}
+
+.chip.is-on {
+  background: rgb(var(--accent));
+  color: #120f08;
+  border-color: rgb(var(--accent));
+}
+
+[data-mode="light"] .chip.is-on {
+  background: rgb(var(--ink));
+  color: rgb(var(--paper));
+  border-color: rgb(var(--ink));
+}
+
+.live-dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 999px;
+  background: rgb(var(--accent));
+  box-shadow: 0 0 0 0 rgb(var(--accent) / 0.6);
+  animation: pulse 1.8s infinite;
+  display: inline-block;
+}
+
+@keyframes pulse {
+  70% {
+    box-shadow: 0 0 0 10px rgb(var(--accent) / 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgb(var(--accent) / 0);
+  }
+}
+
+.masonry {
+  columns: 3;
+  column-gap: var(--gap);
+}
+
+.masonry > * {
+  break-inside: avoid;
+  margin-bottom: var(--gap);
+}
+
+@media (max-width: 1023px) {
+  .masonry {
+    columns: 2;
+  }
+}
+
+@media (max-width: 560px) {
+  .masonry {
+    columns: 1;
+  }
+}
+
+.reduce-motion *,
+.reduce-motion *::before,
+.reduce-motion *::after {
+  animation-duration: 0.001s !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.001s !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001s !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001s !important;
+    scroll-behavior: auto !important;
+  }
+}
