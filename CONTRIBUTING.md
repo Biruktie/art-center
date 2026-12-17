@@ -2,23 +2,29 @@
 
 New to GitHub or managing the repo? Read the step-by-step [GitHub Repository Owner & Team Workflow Guide](docs/github-maintainer-guide.md) first.
 
-## 1. Git & Branching Workflow (GitHub Flow)
+## 1. Git & Branching Workflow (`main` + `dev`)
 
-To move fast across six developers on a 21-day sprint schedule without breaking integration:
+ArtCenter uses a two-branch integration and release workflow:
 
-1. **`main` is always runnable.** Never commit or push directly to `main`.
-2. Start every Jira task from fresh `main`:
+- **`main`** — Protected milestone & final-submission branch. Only receives Pull Requests from `dev` once a sprint milestone is verified.
+- **`dev`** — Protected daily team integration branch (default GitHub branch). All feature and bugfix PRs target `dev`.
+- **Feature branches (`feat/...`, `fix/...`, `docs/...`, `chore/...`, `test/...`)** — Short-lived (1–2 days), branched from `dev` and merged back into `dev`.
+
+### Rules
+1. **Never commit or push directly to `main` or `dev`.**
+2. Start every Jira task from fresh `dev`:
    ```bash
-   git checkout main
-   git pull origin main
+   git checkout dev
+   git pull origin dev
    git checkout -b feat/ART-34-artwork-drafts
    ```
-   Allowed prefixes: `feat/`, `fix/`, `docs/`, `chore/`, `test/`.
-3. **Merge small, merge every 1–2 days.** Avoid holding work on a branch for a week.
-4. **Pull Request requirements:**
+3. **Merge small, merge every 1–2 days** into `dev`. Avoid holding work on a branch for a week.
+4. **Pull Request requirements (feature branch → `dev`):**
+   - Base branch is **`dev`** (never `main` directly).
    - Title includes the Jira ticket key (e.g., `feat(ART-34): create draft artwork endpoint`).
    - All 3 CI jobs pass (`.github/workflows/ci.yml`: `frontend`, `backend`, `discovery`).
    - At least **1 peer review approval** before **Squash and merge** (delete branch after merging).
+5. **Milestone releases (`dev` → `main`):** Repo maintainer opens a `dev` → `main` PR after end-to-end verification and uses **Create a merge commit** (not squash) so history stays in sync.
 
 ## 2. Commit Message Convention
 
@@ -51,7 +57,7 @@ backend/src/main/resources/db/migration/V<YYYYMMDDHHmm>__ART_<ticket>_<desc>.sql
 Example:
 V202612181430__ART_13_user_verification_tokens.sql
 ```
-`spring.flyway.out-of-order=true` is enabled in `application.yml` so parallel feature branches merge without breaking teammates' local databases. Never edit a migration file that has already been merged to `main`.
+`spring.flyway.out-of-order=true` is enabled in `application.yml` so parallel feature branches merge without breaking teammates' local databases. Never edit a migration file that has already been merged to `dev` or `main`.
 
 ## 5. Contract-First API Changes (`ART-119`)
 
