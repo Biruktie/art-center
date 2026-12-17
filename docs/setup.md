@@ -1,54 +1,102 @@
 # ArtCenter Local Setup & Verification Guide
 
-## 1. Environment Configuration
+## 1. Environment Files & Where They Load
 
-Copy the example environment files before starting any service:
-```bash
-cp .env.example .env
-cp frontend/.env.example frontend/.env.local
-cp backend/.env.example backend/.env
-cp discovery/.env.example discovery/.env
+Different runtimes load environment variables differently—keep these locations straight:
+
+| File | Loaded Automatically By | Notes |
+| --- | --- | --- |
+| Root `.env` (copy from `.env.example`) | **Docker Compose** (`docker compose up`) | Holds shared DB, SMTP, OAuth, Discovery, and port settings |
+| `frontend/.env.local` (copy from `frontend/.env.example`) | **Next.js** (`npm run dev` / `npm start`) | Sets `NEXT_PUBLIC_APP_URL` and runtime `BACKEND_INTERNAL_URL` |
+| `discovery/.env` (copy from `discovery/.env.example`) | **FastAPI Pydantic Settings** (`uvicorn`) | Sets `DISCOVERY_INTERNAL_TOKEN` and `DISCOVERY_ENV` |
+| `backend/.env` (copy from `backend/.env.example`) | Reference for IDE Run Configs / shell exports | **Spring Boot does not auto-read `.env` files outside Docker Compose.** Export them in PowerShell/bash or paste them into IntelliJ/VS Code run configuration env vars if overriding defaults |
+
+Create local env copies first:
+```powershell
+Copy-Item .env.example .env
+Copy-Item frontend\.env.example frontend\.env.local
+Copy-Item discovery\.env.example discovery\.env
 ```
 
-## 2. Running Locally (Recommended Hybrid Mode)
+---
 
-1. Start **PostgreSQL 17**, **Mailpit**, and **Python Discovery** in Docker:
+## 2. Mode A — Hybrid Docker Infrastructure (Recommended for Daily Work)
+
+Run PostgreSQL 17, Mailpit, and Python Discovery in Docker while running Spring Boot and Next.js locally for fast hot-reload:
+
+1. Start supporting containers:
    ```bash
    docker compose up -d postgres mailpit discovery
    ```
-2. Run **Spring Boot** directly for fast hot-reload & debugging:
-   ```bash
-   cd backend
-   ./mvnw spring-boot:run          # Windows PowerShell: .\mvnw.cmd spring-boot:run
+   - PostgreSQL 17: `localhost:5432` (`db: artcenter`, `user: artcenter`, `password: artcenter_dev_password`)
+   - Mailpit Web Inbox (catches verification/notification emails): `http://localhost:8025`
+   - Discovery FastAPI Docs: `http://localhost:8001/docs`
+
+2. Start **Spring Boot** (`backend/`):
+   ```powershell
+   Set-Location backend
+   .\mvnw.cmd spring-boot:run    # macOS/Linux: ./mvnw spring-boot:run
    ```
-   - Flyway runs `V1__init.sql` automatically on startup.
+   - Flyway automatically runs `V1__init.sql` (and any newer migrations) on startup.
    - Swagger UI: `http://localhost:8080/swagger-ui.html`
    - Health check: `http://localhost:8080/api/v1/health`
-3. Run **Next.js** directly:
-   ```bash
-   cd frontend
+
+3. Start **Next.js** (`frontend/`):
+   ```powershell
+   Set-Location frontend
    npm install
    npm run dev
    ```
-   - Frontend: `http://localhost:3000`
-   - Mailpit email inbox: `http://localhost:8025`
+   - Web App: `http://localhost:3000`
+   - 3D Exhibition Room: `http://localhost:3000/exhibitions/ex1/room`
 
-## 3. Running Tests & Quality Checks
+---
 
-- **Frontend:** `cd frontend && npm run lint && npm run typecheck && npm run build`
-- **Backend:** `cd backend && ./mvnw test`
-- **Discovery:** `cd discovery && pip install -e ".[dev]" && ruff check app tests && pytest`
+## 3. Mode B — Without Docker
 
-## 4. Switching External Providers for Demo
+### Option B1: Local PostgreSQL 17 installed
+Ensure a PostgreSQL 17 database named `artcenter` exists on `localhost:5432` matching `backend/src/main/resources/application.yml` defaults, then run each service:
+1. **Discovery (`discovery/`):**
+   ```powershell
+   Set-Location discovery
+   python -m venv .venv
+   .\.venv\Scripts\Activate.ps1
+   pip install -e ".[dev]"
+   uvicorn app.main:app --reload --port 8001
+   ```
+2. **Backend (`backend/`):** `.\mvnw.cmd spring-boot:run`
+3. **Frontend (`frontend/`):** `npm run dev`
 
-- **Media Storage:** Set `MEDIA_STORAGE_PROVIDER=cloudinary` and supply `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`.
-- **Email (Brevo SMTP):** Set `MAIL_HOST=smtp-relay.brevo.com`, `MAIL_PORT=587`, `MAIL_USERNAME`, `MAIL_PASSWORD`.
-- **SMS OTP (AfroMessage):** Set `SMS_PROVIDER=afromessage` and supply `AFROMESSAGE_API_KEY` (leave `console` locally to print OTP codes to backend logs).
-
-## 5. Pushing to GitHub
-
-```bash
-git remote add origin https://github.com/<your-org-or-user>/artcenter.git
-git branch -M main
-git push -u origin main
+### Option B2: Quick In-Memory H2 Backend Probe (No PostgreSQL Needed)
+To boot Spring Boot against H2 (`application-test.yml`) purely for controller/proxy smoke testing:
+```powershell
+Set-Location backend
+.\mvnw.cmd spring-boot:test-run -Dspring-boot.run.profiles=test
 ```
+*(H2 runs on port `8080` in-memory with Flyway disabled; do not use H2 to verify PostgreSQL SQL syntax.)*
+
+---
+
+## 4. Verification & Quality Checks (Must Pass Before Opening a PR)
+
+- **Frontend (`frontend/`):**
+  ```bash
+  npm run lint && npm run typecheck && npm run build
+  ```
+- **Backend (`backend/`):**
+  ```powershell
+  .\mvnw.cmd test               # macOS/Linux: ./mvnw test
+  ```
+- **Discovery (`discovery/`):**
+  ```bash
+  ruff check app tests && pytest -v
+  ```
+
+---
+
+## 5. Switching External Providers for Demo / Production
+
+- **Media Storage (`ART-105`):** Set `MEDIA_STORAGE_PROVIDER=cloudinary` plus `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`.
+- **Email via Brevo SMTP (`ART-107`):** Set `MAIL_HOST=smtp-relay.brevo.com`, `MAIL_PORT=587`, `MAIL_SMTP_AUTH=true`, `MAIL_SMTP_STARTTLS=true`, `MAIL_USERNAME`, `MAIL_PASSWORD`.
+- **SMS OTP via AfroMessage (`ART-15`):** Set `SMS_PROVIDER=afromessage` and supply `AFROMESSAGE_API_KEY` and `AFROMESSAGE_SENDER_ID` (keep `console` locally so OTP codes print in backend logs).
+- **Google Sign-In (`ART-23`):** Supply `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`.

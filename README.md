@@ -1,62 +1,89 @@
 # ArtCenter
 
-**Digital Art Marketplace & Exhibition Platform** connecting visual artists, collectors, curators, and institutions.
+**Digital Art Marketplace & Exhibition Platform** connecting visual artists, buyers, collectors, curators, galleries, and institutions.
 
-## Architecture Overview
+---
 
-ArtCenter uses a **Modular Monolithic Architecture** complemented by a separate **Python Discovery Service**:
+## 1. Approved Technology Stack
 
-- **`frontend/`**: Next.js 16 (App Router) + React 19 + TypeScript + Tailwind CSS v4 (unifying the **Atelier** light and **Nocturne** dark themes + Three.js 3D exhibition room).
-- **`backend/`**: Java 21 + Spring Boot 3.5.x single deployable modular monolith divided into the 9 SRS subsystems (`identity`, `artwork`, `sales`, `auction`, `exhibition`, `discovery`, `trust`, `communication`, `admin`), backed by PostgreSQL 17 and Flyway.
-- **`discovery/`**: Python 3.12 + FastAPI service handling visual similarity and recommendation scoring behind an authenticated internal REST contract (`X-Internal-Token`), with automatic PostgreSQL fallback in `backend/`.
-- **`docs/`**: Architecture notes, OpenAPI / internal discovery contracts (`ART-119`), decision log (`ART-118`), and setup guide.
+| Layer | Technology & Version | Purpose in ArtCenter |
+| --- | --- | --- |
+| **Frontend** | **Next.js 16** (App Router, Turbopack), **React 19**, **TypeScript 5.9 (strict)**, **Tailwind CSS v4**, `react-hook-form` + `zod`, `@tanstack/react-query`, **Three.js** | Role-based web UI preserving the unified **Atelier (light)** / **Nocturne (dark)** design system + 3D exhibition room |
+| **Core Backend** | **Java 21 LTS**, **Spring Boot 3.5.16**, Maven (`mvnw`), Spring Data JPA, Spring Security (`HttpOnly` JWT cookies + BCrypt + Google OAuth2), Springdoc OpenAPI `2.8.17` | Modular monolith organizing all 9 SRS subsystems under single-DB ACID transactions |
+| **Database & Migrations** | **PostgreSQL 17**, **Flyway** (`out-of-order: true`), **Testcontainers** | Primary structured store, pessimistic locking (`SELECT ... FOR UPDATE`), conflict-free team migrations |
+| **AI Discovery Component** | **Python 3.12+**, **FastAPI**, **Pydantic v2**, Pillow, NumPy, `pytest`, `ruff` | Isolated recommendation ranking & visual similarity service behind `X-Internal-Token` (non-blocking fallback in `backend/`) |
+| **External Service Adapters** | **Cloudinary** (`local` fallback), **Mailpit** (dev) / **Brevo SMTP** (demo), **AfroMessage** (`console` OTP log in dev) | Swappable port adapters so local dev works with zero paid keys |
 
-## Prerequisites
+---
 
-- **Docker & Docker Compose** (recommended for running PostgreSQL 17 and Mailpit)
+## 2. Repository Structure & Documentation Map
+
+```text
+art-center/
+├── frontend/                   # Next.js 16 App Router UI + /api/* runtime proxy
+├── backend/                    # Spring Boot 3.5 modular monolith (9 subsystem packages)
+├── discovery/                  # Python FastAPI discovery & similarity service
+├── docs/
+│   ├── github-maintainer-guide.md  # Repo setup, branch protection, PR reviews & daily Git recipes
+│   ├── setup.md                    # Env files, Docker/non-Docker local startup & test commands
+│   ├── architecture.md             # System topology, Jira Epic ownership & module boundary rules
+│   ├── decisions.md                # Finalized stack log & pending consistency items (ART-118)
+│   └── api/
+│       ├── openapi.yaml            # Full REST API contract baseline across all 9 modules (ART-119)
+│       ├── conventions.md          # Pagination, ApiError, cookies, ETB money, Flyway & Idempotency rules
+│       ├── discovery-internal.yaml # Internal Spring Boot <-> FastAPI discovery contract (ART-106)
+│       └── artcenter.postman.json  # Ready-to-import Postman collection
+├── CONTRIBUTING.md             # GitHub Flow, commit format, Flyway naming & PR checklist
+├── docker-compose.yml          # PostgreSQL 17 + Mailpit + Discovery + Backend + Frontend
+└── .github/workflows/ci.yml    # Automated frontend, backend, and discovery checks on every PR
+```
+
+### Must-Read Guides Before Writing Code
+- **New to GitHub or managing the central repo?** → [GitHub Maintainer & Team Workflow Guide](docs/github-maintainer-guide.md)
+- **Checking branch/commit/Flyway/module rules?** → [Contributing Guidelines](CONTRIBUTING.md)
+- **Building frontend or backend endpoints?** → [API Conventions](docs/api/conventions.md) + [Core OpenAPI Spec](docs/api/openapi.yaml)
+- **Checking who owns which module/routes?** → [Architecture & Ownership Map](docs/architecture.md)
+- **Setting up your machine (with or without Docker)?** → [Local Setup & Verification Guide](docs/setup.md)
+
+---
+
+## 3. Prerequisites
+
 - **Node.js 24 LTS** + `npm`
-- **Java 21+** (Maven Wrapper `./mvnw` / `mvnw.cmd` is included—no global Maven required)
-- **Python 3.12+** (only needed if running `discovery/` outside Docker)
+- **Java 21+** (Maven Wrapper `./mvnw` / `mvnw.cmd` is included—no global Maven needed)
+- **Docker & Docker Compose** *(recommended for PostgreSQL 17 and Mailpit)*
+- **Python 3.12+** *(only needed if running `discovery/` outside Docker)*
 
-## Quick Start
+---
 
-1. **Configure environment variables:**
-   ```bash
-   cp .env.example .env
+## 4. Quick Start (5 Minutes)
+
+1. **Copy environment templates:**
+   ```powershell
+   Copy-Item .env.example .env
+   Copy-Item frontend\.env.example frontend\.env.local
+   Copy-Item discovery\.env.example discovery\.env
    ```
-2. **Start infrastructure (PostgreSQL 17 + Mailpit + Discovery):**
+2. **Start PostgreSQL 17, Mailpit, and Python Discovery:**
    ```bash
    docker compose up -d postgres mailpit discovery
    ```
-   - PostgreSQL: `localhost:5432`
-   - Mailpit Web Inbox: `http://localhost:8025`
-   - Discovery FastAPI Docs: `http://localhost:8001/docs`
-3. **Start the Spring Boot backend:**
-   ```bash
+   - PostgreSQL: `localhost:5432` | Mailpit Inbox: `http://localhost:8025` | Discovery Docs: `http://localhost:8001/docs`
+3. **Start the Spring Boot backend (`backend/`):**
+   ```powershell
    cd backend
-   ./mvnw spring-boot:run        # Windows: .\mvnw.cmd spring-boot:run
+   .\mvnw.cmd spring-boot:run    # macOS/Linux: ./mvnw spring-boot:run
    ```
-   - Health check: `http://localhost:8080/api/v1/health`
-   - Swagger UI: `http://localhost:8080/swagger-ui.html`
-4. **Start the Next.js frontend:**
+   - Health: `http://localhost:8080/api/v1/health` | Swagger UI: `http://localhost:8080/swagger-ui.html`
+4. **Start the Next.js frontend (`frontend/`):**
    ```bash
    cd frontend
-   cp .env.example .env.local
    npm install
    npm run dev
    ```
-   - App: `http://localhost:3000`
-   - 3D Exhibition Room: `http://localhost:3000/exhibitions/ex1/room`
+   - Web App: `http://localhost:3000` | 3D Room: `http://localhost:3000/exhibitions/ex1/room`
 
-Or run the entire stack in Docker:
+Or run every service together in containers:
 ```bash
 docker compose up --build
 ```
-
-## Documentation
-
-- [Setup & External Services Guide](docs/setup.md)
-- [Architecture & Module Boundaries](docs/architecture.md)
-- [Decision Log](docs/decisions.md)
-- [API Contracts](docs/api/openapi.yaml)
-- [Contributing & Git Workflow](CONTRIBUTING.md)

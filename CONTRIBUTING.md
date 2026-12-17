@@ -1,20 +1,24 @@
 # Contributing to ArtCenter
 
+New to GitHub or managing the repo? Read the step-by-step [GitHub Repository Owner & Team Workflow Guide](docs/github-maintainer-guide.md) first.
+
 ## 1. Git & Branching Workflow (GitHub Flow)
 
-To move fast without breaking integration across six teammates:
+To move fast across six developers on a 21-day sprint schedule without breaking integration:
 
-1. **`main` is always runnable.** Never push directly to `main`.
-2. Create a short-lived branch from `main` referencing your Jira key (`ART-XX`):
+1. **`main` is always runnable.** Never commit or push directly to `main`.
+2. Start every Jira task from fresh `main`:
    ```bash
+   git checkout main
+   git pull origin main
    git checkout -b feat/ART-34-artwork-drafts
    ```
-   Prefixes: `feat/`, `fix/`, `docs/`, `chore/`, `test/`.
-3. Keep PRs focused and merge every 1–2 days.
+   Allowed prefixes: `feat/`, `fix/`, `docs/`, `chore/`, `test/`.
+3. **Merge small, merge every 1–2 days.** Avoid holding work on a branch for a week.
 4. **Pull Request requirements:**
-   - Title or commits include the Jira ticket key (e.g., `feat(ART-34): create draft artwork endpoint`).
-   - CI checks pass (`frontend` lint/typecheck/build, `backend` tests, `discovery` ruff/pytest).
-   - At least **1 peer review approval** before **Squash and merge**.
+   - Title includes the Jira ticket key (e.g., `feat(ART-34): create draft artwork endpoint`).
+   - All 3 CI jobs pass (`.github/workflows/ci.yml`: `frontend`, `backend`, `discovery`).
+   - At least **1 peer review approval** before **Squash and merge** (delete branch after merging).
 
 ## 2. Commit Message Convention
 
@@ -23,6 +27,7 @@ Use Conventional Commits with the Jira issue key:
 feat(ART-13): add user registration endpoint
 fix(ART-50): enforce pessimistic lock on bid submission
 docs(ART-119): update auction endpoints in openapi.yaml
+test(ART-57): add concurrent bid Testcontainers test
 ```
 
 ## 3. Modular Monolith Rules (`backend/`)
@@ -32,18 +37,28 @@ All 9 SRS subsystems live inside `com.artcenter.<module>`:
 
 Each module uses 4 layers:
 - `api/` — REST controllers & validated DTOs
-- `application/` — transactional services & public module facade
+- `application/` — `@Transactional` services & public module facade
 - `domain/` — JPA entities, enums, domain invariants
 - `infrastructure/` — Spring Data repositories & external adapters
 
 **Strict boundary rule:** Module `A` may only depend on Module `B`'s `application/` services (or Spring `ApplicationEvent`s). **Never** inject another module's `infrastructure/` repository directly.
 
-## 4. Contract-First API Changes (`ART-119`)
+## 4. Database Migrations (Conflict-Free Flyway Rule)
 
-Before changing a REST request/response shape:
-1. Update `docs/api/openapi.yaml` (or Springdoc annotations and regenerate).
-2. Notify the frontend/backend teammate working on the paired feature in your PR description.
+Because six teammates create schema changes in parallel, **never name migrations `V2__`, `V3__`, etc.** Use UTC timestamps:
+```text
+backend/src/main/resources/db/migration/V<YYYYMMDDHHmm>__ART_<ticket>_<desc>.sql
+Example:
+V202612181430__ART_13_user_verification_tokens.sql
+```
+`spring.flyway.out-of-order=true` is enabled in `application.yml` so parallel feature branches merge without breaking teammates' local databases. Never edit a migration file that has already been merged to `main`.
 
-## 5. Secrets Hygiene
+## 5. Contract-First API Changes (`ART-119`)
 
-Never commit `.env`, `.env.local`, API keys, passwords, or OAuth secrets. Always place new variable names in `.env.example` with safe dummy values.
+Before changing a REST request or response shape:
+1. Check conventions in [API Conventions](docs/api/conventions.md) and update [OpenAPI Spec](docs/api/openapi.yaml).
+2. Update matching TypeScript types in [api.ts](frontend/src/types/api.ts) or tag the paired frontend/backend teammate on your PR.
+
+## 6. Secrets & Repository Hygiene
+
+Never commit `.env`, `.env.local`, API keys, OAuth secrets, `node_modules/`, `.next/`, `target/`, `.venv/`, or uploaded media files. Always add new variable names with safe placeholder values to `.env.example` and service-specific `.env.example` files.
