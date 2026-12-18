@@ -24,7 +24,6 @@ art-center/
 ├── backend/                    # Spring Boot 3.5 modular monolith (9 subsystem packages)
 ├── discovery/                  # Python FastAPI discovery & similarity service
 ├── docs/
-│   ├── github-maintainer-guide.md  # Repo setup, branch protection, PR reviews & daily Git recipes
 │   ├── setup.md                    # Env files, Docker/non-Docker local startup & test commands
 │   ├── architecture.md             # System topology, Jira Epic ownership & module boundary rules
 │   ├── decisions.md                # Finalized stack log & pending consistency items (ART-118)
@@ -39,7 +38,6 @@ art-center/
 ```
 
 ### Must-Read Guides Before Writing Code
-- **New to GitHub or managing the central repo?** → [GitHub Maintainer & Team Workflow Guide](docs/github-maintainer-guide.md)
 - **Checking branch/commit/Flyway/module rules?** → [Contributing Guidelines](CONTRIBUTING.md)
 - **Building frontend or backend endpoints?** → [API Conventions](docs/api/conventions.md) + [Core OpenAPI Spec](docs/api/openapi.yaml)
 - **Checking who owns which module/routes?** → [Architecture & Ownership Map](docs/architecture.md)
