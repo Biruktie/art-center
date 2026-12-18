@@ -14,21 +14,20 @@ Browser ──HTTPS──▶ Next.js 16 (App Router, :3000)
                  └── HTTPS API ─────────▶ AfroMessage / Console (SMS OTP)
 ```
 
-## 2. Backend Modular Monolith Subsystems (`com.artcenter.*`)
+## 2. Backend Modular Monolith Subsystems & Team Ownership (`com.artcenter.*`)
 
 Each package inside `backend/src/main/java/com/artcenter/` follows a strict 4-layer boundary (`api/`, `application/`, `domain/`, `infrastructure/`). Cross-module calls must go through `application/` facades or Spring `ApplicationEvent`s—never another module's `infrastructure/` repository.
 
-| Package | SRS Subsystem | Primary Jira Epics | Primary Jira Owners (Stories & Tasks) | Paired Frontend Routes |
+**Balanced Jira Workload (`18` issues per member across Sprints 1–4):**
+
+| Package | SRS Subsystem | Primary Owner | Secondary / Paired Work | Paired Frontend Routes |
 | --- | --- | --- | --- | --- |
-| `identity` | User & Identity + Onboarding & Institutions | `ART-1`, `ART-2`, `ART-7` | **Obssa Degefu** (`ART-1`), **Dagimawi Ephrem** (`ART-2`, `ART-7`, `ART-108`) | `(auth)/*`, `(workspace)/apply`, `/artists/[id]` |
-| `artwork` | Artwork Management | `ART-3`, `ART-105` | **Natanim Ketsela** (`ART-3`, `ART-104`, `ART-105`) | `(workspace)/studio`, `(public)/artworks/[id]` |
-| `sales` | Direct Sales & Commissions | `ART-4` | **Abelmekuria357** (`ART-4`) | `(public)/artworks/[id]`, `(workspace)/messages` |
-| `auction` | Auctions & Bidding | `ART-5` | **Biruktawit Asebelign** (`ART-5`) | `(public)/auctions`, `(public)/auctions/[id]` |
-| `exhibition` | Exhibition Management | `ART-6` | **Natanim Ketsela** (`ART-6`) | `(public)/exhibitions`, `/exhibitions/[id]`, `(immersive)/exhibitions/[id]/room` |
-| `discovery` | Discovery & Recommendation | `ART-8`, `ART-106` | **Aaronabiyu07** (`ART-8`, `ART-106`), **Obssa Degefu** (`ART-74`, `ART-76`) | `(public)/`, `(public)/explore`, `(workspace)/feed` |
-| `trust` | Trust & Moderation | `ART-9` | **Abelmekuria357** (`ART-80..82`, `ART-117`), **Biruktawit Asebelign** (`ART-83..85`) | `/artists/[id]`, `/artworks/[id]`, `(workspace)/dashboard` |
-| `communication` | Communication & Notifications | `ART-10`, `ART-11` | **Abelmekuria357** (`ART-10`), **Aaronabiyu07** / **Obssa Degefu** / **Biruktawit Asebelign** (`ART-92..96`) | `(workspace)/messages`, `(workspace)/dashboard` |
-| `admin` | Platform Administration, Audit & Privacy | `ART-11`, `ART-2`, `ART-7`, `ART-9` | **Biruktawit Asebelign** (`ART-99..101`), **Obssa Degefu** (`ART-97..98`), **Dagimawi Ephrem** (`ART-28`, `ART-66`, `ART-68`) | `(workspace)/dashboard` |
+| `identity` (Auth, Security, Privacy) | User & Identity + Shared Security + Privacy/Audit | **Obssa Degefu** (`ART-1`, `ART-120`, `ART-108`, `ART-97..99`, `ART-115`) | — | `(auth)/*`, `(workspace)/dashboard` |
+| `identity` (Onboarding) & `admin` (Governance) | Artist/Curator Onboarding & Institutions + API Contracts | **Dagimawi Ephrem** (`ART-2`, `ART-7`, `ART-119`) | — | `(workspace)/apply`, `/artists/[id]`, `(workspace)/dashboard` |
+| `artwork` + `exhibition` | Artwork Catalog, Media Storage & Exhibitions | **Natanim Ketsela** (`ART-3`, `ART-6`, `ART-102`, `ART-104`, `ART-105`) | — | `(workspace)/studio`, `/artworks/[id]`, `/exhibitions`, `/exhibitions/[id]/room` |
+| `sales` + `communication` (Messaging) + `trust` (Reviews) | Direct Sales, Commissions, Internal Messaging & Transaction Reviews | **Abelmekuria357** (`ART-4`, `ART-10`, `ART-80..82`, `ART-117`, `ART-114`, `ART-118`) | — | `(workspace)/messages`, `/artworks/[id]` |
+| `auction` + `trust` (Moderation) | Auctions, Idempotency/Locking, Reporting/Moderation & Operations QA | **Biruktawit Asebelign** (`ART-5`, `ART-83..86`, `ART-100`, `ART-103`, `ART-110`, `ART-111`, `ART-113`) | — | `/auctions`, `/auctions/[id]`, `(workspace)/dashboard` |
+| `discovery` + `communication` (Notifications) | Search, Python AI Discovery, Notifications & Deployment | **Aaronabiyu07** (`ART-8` unified, `ART-92..96`, `ART-101`, `ART-106`, `ART-107`, `ART-109`, `ART-112`) | — | `/`, `/explore`, `(workspace)/feed`, `(workspace)/dashboard` |
 
 ## 3. Cross-Cutting Engineering Guarantees
 
