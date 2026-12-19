@@ -1,5 +1,9 @@
 package com.artcenter.common.exception;
 
+import com.artcenter.communication.domain.ConversationAccessDeniedException;
+import com.artcenter.communication.domain.ConversationNotFoundException;
+import com.artcenter.communication.domain.InvalidMessageException;
+import com.artcenter.communication.domain.UserBlockedException;
 import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -28,16 +32,7 @@ public class GlobalExceptionHandler {
             DomainException ex,
             HttpServletRequest request
     ) {
-        HttpStatus status = ex.getStatus();
-        return ResponseEntity.status(status).body(new ApiError(
-                Instant.now(),
-                status.value(),
-                status.getReasonPhrase(),
-                ex.getCode(),
-                ex.getMessage(),
-                request.getRequestURI(),
-                null
-        ));
+        return buildError(ex.getStatus(), ex.getCode(), ex.getMessage(), request);
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
@@ -49,6 +44,7 @@ public class GlobalExceptionHandler {
         for (FieldError err : ex.getBindingResult().getFieldErrors()) {
             fields.putIfAbsent(err.getField(), err.getDefaultMessage());
         }
+
         return ResponseEntity.badRequest().body(new ApiError(
                 Instant.now(),
                 HttpStatus.BAD_REQUEST.value(),
@@ -65,15 +61,39 @@ public class GlobalExceptionHandler {
             HttpMessageNotReadableException ex,
             HttpServletRequest request
     ) {
-        return ResponseEntity.badRequest().body(new ApiError(
-                Instant.now(),
-                HttpStatus.BAD_REQUEST.value(),
-                "Bad Request",
-                "MALFORMED_JSON",
-                "Request body could not be parsed.",
-                request.getRequestURI(),
-                null
-        ));
+        return buildError(HttpStatus.BAD_REQUEST, "MALFORMED_JSON", "Request body could not be parsed.", request);
+    }
+
+    @ExceptionHandler(UserBlockedException.class)
+    public ResponseEntity<ApiError> handleUserBlocked(
+            UserBlockedException ex,
+            HttpServletRequest request
+    ) {
+        return buildError(HttpStatus.FORBIDDEN, "USER_BLOCKED", ex.getMessage(), request);
+    }
+
+    @ExceptionHandler(ConversationNotFoundException.class)
+    public ResponseEntity<ApiError> handleConversationNotFound(
+            ConversationNotFoundException ex,
+            HttpServletRequest request
+    ) {
+        return buildError(HttpStatus.NOT_FOUND, "CONVERSATION_NOT_FOUND", ex.getMessage(), request);
+    }
+
+    @ExceptionHandler(ConversationAccessDeniedException.class)
+    public ResponseEntity<ApiError> handleConversationAccessDenied(
+            ConversationAccessDeniedException ex,
+            HttpServletRequest request
+    ) {
+        return buildError(HttpStatus.FORBIDDEN, "CONVERSATION_ACCESS_DENIED", ex.getMessage(), request);
+    }
+
+    @ExceptionHandler(InvalidMessageException.class)
+    public ResponseEntity<ApiError> handleInvalidMessage(
+            InvalidMessageException ex,
+            HttpServletRequest request
+    ) {
+        return buildError(HttpStatus.BAD_REQUEST, "INVALID_MESSAGE", ex.getMessage(), request);
     }
 
     @ExceptionHandler(Exception.class)
@@ -82,12 +102,26 @@ public class GlobalExceptionHandler {
             HttpServletRequest request
     ) {
         log.error("Unhandled exception at {}", request.getRequestURI(), ex);
-        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(new ApiError(
-                Instant.now(),
-                HttpStatus.INTERNAL_SERVER_ERROR.value(),
-                "Internal Server Error",
+        return buildError(
+                HttpStatus.INTERNAL_SERVER_ERROR,
                 "INTERNAL_ERROR",
                 "An unexpected error occurred.",
+                request
+        );
+    }
+
+    private ResponseEntity<ApiError> buildError(
+            HttpStatus status,
+            String code,
+            String message,
+            HttpServletRequest request
+    ) {
+        return ResponseEntity.status(status).body(new ApiError(
+                Instant.now(),
+                status.value(),
+                status.getReasonPhrase(),
+                code,
+                message,
                 request.getRequestURI(),
                 null
         ));
