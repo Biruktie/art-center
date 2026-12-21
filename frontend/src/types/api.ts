@@ -106,12 +106,7 @@ export interface PendingArtistWorkspaceResponse {
   adminView: boolean;
 }
 
-export type InstitutionType =
-  | "GALLERY"
-  | "MUSEUM"
-  | "ART_SPACE"
-  | "FOUNDATION"
-  | "CULTURAL_CENTER";
+export type InstitutionType = "GALLERY" | "MUSEUM" | "ART_SPACE" | "FOUNDATION" | "CULTURAL_CENTER";
 
 export type VerificationStatus = "UNVERIFIED" | "PENDING" | "VERIFIED" | "REVOKED";
 
@@ -167,4 +162,56 @@ export interface NotificationPageResponse {
   totalElements: number;
   totalPages: number;
   unreadCount: number;
+}
+
+export type AccountStatus = "PENDING_VERIFICATION" | "ACTIVE" | "DEACTIVATED" | "SUSPENDED";
+
+export type UserRole = "BUYER" | "ARTIST" | "CURATOR" | "INSTITUTION_REP" | "ADMIN";
+
+export interface UserProfile {
+  id: string;
+  email: string;
+  phoneNumber?: string | null;
+  firstName: string;
+  lastName: string;
+  bio?: string | null;
+  emailVerified: boolean;
+  phoneVerified: boolean;
+  accountStatus: AccountStatus;
+  roles: UserRole[];
+}
+
+export interface RegisterRequest {
+  firstName: string;
+  lastName: string;
+  email: string;
+  phoneNumber: string;
+  password: string;
+}
+
+export interface LoginRequest {
+  email: string;
+  password: string;
+}
+
+export interface TokenRequest {
+  token: string;
+}
+
+export interface SmsSendRequest {
+  phoneNumber: string;
+}
+
+export interface SmsVerifyRequest {
+  phoneNumber: string;
+  code: string;
+}
+
+export interface ForgotPasswordRequest {
+  email: string;
+}
+
+export interface ResetPasswordRequest {
+  token: string;
+  newPassword: string;
 }
