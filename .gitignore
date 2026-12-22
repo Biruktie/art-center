@@ -34,3 +34,6 @@ discovery/*.egg-info/
 # Local media storage fallback (ART-105)
 backend/uploads/
 /uploads/
+
+# Database backups (may contain sensitive data)
+/backups/
