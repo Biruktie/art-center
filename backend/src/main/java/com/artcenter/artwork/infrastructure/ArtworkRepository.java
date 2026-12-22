@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 import java.util.List;
 import java.util.UUID;
+import java.util.Optional;
 
 public interface ArtworkRepository extends JpaRepository<Artwork, UUID> {
     List<Artwork> findByArtistIdAndLifecycleStateAndVisibilityOrderByUpdatedAtDesc(
@@ -14,4 +15,6 @@ public interface ArtworkRepository extends JpaRepository<Artwork, UUID> {
             LifecycleState lifecycleState,
             Visibility visibility
     );
+
+    Optional<Artwork> findByIdAndArtistId(UUID id, UUID artistId);
 }

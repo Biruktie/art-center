@@ -102,3 +102,11 @@ artcenter:
     base-url: ${DISCOVERY_URL:http://localhost:8001}
     internal-token: ${DISCOVERY_INTERNAL_TOKEN:dev-internal-token-change-me}
     timeout-ms: ${DISCOVERY_TIMEOUT_MS:2500}
+  auction:
+    scheduling:
+      interval-ms: ${AUCTION_SCHEDULING_INTERVAL_MS:30000}
+    pricing:
+      minimum-price: ${AUCTION_MINIMUM_PRICE:0.01}
+      maximum-price: ${AUCTION_MAXIMUM_PRICE:999999999999.99}
+      minimum-bid-increment: ${AUCTION_MINIMUM_BID_INCREMENT:0.01}
+      maximum-bid-increment: ${AUCTION_MAXIMUM_BID_INCREMENT:999999999999.99}
