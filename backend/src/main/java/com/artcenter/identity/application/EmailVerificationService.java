@@ -2,6 +2,7 @@ package com.artcenter.identity.application;
 
 import com.artcenter.common.exception.DomainException;
 import com.artcenter.common.ports.EmailSenderPort;
+import com.artcenter.common.ports.EmailDeliveryCategory;
 import com.artcenter.identity.api.UserProfileResponse;
 import com.artcenter.identity.domain.EmailVerificationToken;
 import com.artcenter.identity.domain.UserAccount;
@@ -13,6 +14,8 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.security.SecureRandom;
 import java.time.Duration;
@@ -41,6 +44,9 @@ public class EmailVerificationService {
     private final Duration resendCooldown;
     private final int resendMaxPerHour;
     private final String frontendBaseUrl;
+
+    private static final Logger log =
+        LoggerFactory.getLogger(EmailVerificationService.class);
 
     public EmailVerificationService(
             EmailVerificationTokenRepository tokenRepository,
@@ -126,16 +132,24 @@ public class EmailVerificationService {
                     "Verify your ArtCenter email address",
                     "Welcome to ArtCenter. Verify your email address by opening this link:\n\n"
                             + verificationUrl
-                            + "\n\nThis link expires in " + tokenLifetime.toMinutes() + " minutes."
+                            + "\n\nThis link expires in " + tokenLifetime.toMinutes() + " minutes.",
+                    EmailDeliveryCategory.VERIFICATION
             );
         } catch (RuntimeException ex) {
-            token.markUsed();
-            throw new DomainException(
-                    HttpStatus.BAD_REQUEST,
-                    "EMAIL_DELIVERY_FAILED",
-                    "The verification email could not be delivered."
-            );
-        }
+                token.markUsed();
+
+                log.error(
+                        "Email verification delivery failed: userId={}, exceptionType={}",
+                        user.getId(),
+                        ex.getClass().getSimpleName()
+                );
+
+                throw new DomainException(
+                        HttpStatus.BAD_REQUEST,
+                        "EMAIL_DELIVERY_FAILED",
+                        "The verification email could not be delivered."
+                );
+            }
     }
 
     private DomainException invalidToken() {

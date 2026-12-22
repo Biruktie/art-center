@@ -2,6 +2,7 @@ package com.artcenter.identity.application;
 
 import com.artcenter.admin.application.AuditTrailPort;
 import com.artcenter.common.exception.DomainException;
+import com.artcenter.common.ports.EmailDeliveryCategory;
 import com.artcenter.common.ports.EmailSenderPort;
 import com.artcenter.identity.api.ArtistInvitationRequest;
 import com.artcenter.identity.api.ArtistInvitationResponse;
@@ -338,11 +339,15 @@ public class ArtistInvitationService {
             emailSenderPort.send(
                     invitation.getInviteeEmail(),
                     "You are invited to apply as an Artist on ArtCenter",
-                    body
+                    body,
+                    EmailDeliveryCategory.ONBOARDING
             );
         } catch (RuntimeException ex) {
-            log.warn("Invitation {} saved, but email delivery failed (Mailpit/SMTP unavailable): {}",
-                    invitation.getId(), ex.getMessage());
+            log.error(
+                    "Artist invitation email delivery failed: invitationId={}, exceptionType={}",
+                    invitation.getId(),
+                    ex.getClass().getSimpleName()
+            );
         }
     }
 

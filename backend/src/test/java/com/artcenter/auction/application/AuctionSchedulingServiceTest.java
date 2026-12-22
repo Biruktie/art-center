@@ -9,6 +9,11 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 
+import org.junit.jupiter.api.AfterEach;
+import org.slf4j.MDC;
+
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -19,6 +24,8 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
@@ -36,6 +43,11 @@ class AuctionSchedulingServiceTest {
     void setUp() {
         now = Instant.now();
     }
+
+    @AfterEach
+    void clearMdc() {
+        MDC.clear();
+}
 
     private Auction createAuction(
             Instant startsAt,
@@ -235,4 +247,63 @@ class AuctionSchedulingServiceTest {
         assertThat(auction.getStatus())
                 .isEqualTo(AuctionStatus.APPROVED);
     }
+
+    @Test
+    void processAuctionSchedules_shouldClearJobExecutionIdAfterSuccess() {
+
+        stubEmptyRepositoryResults();
+
+        schedulingService.processAuctionSchedules();
+
+        assertThat(MDC.get("jobExecutionId")).isNull();
+}
+    @Test
+    void processAuctionSchedules_shouldPropagateRepositoryFailure() {
+
+        when(auctionRepository.findByStatusAndStartsAtAfter(
+                eq(AuctionStatus.APPROVED),
+                any(Instant.class)
+        )).thenThrow(new RuntimeException("Database unavailable"));
+
+        assertThrows(
+                RuntimeException.class,
+                () -> schedulingService.processAuctionSchedules()
+        );
+
+        assertThat(MDC.get("jobExecutionId")).isNull();
+        }
+        
+    @Test
+    void processAuctionSchedules_shouldCompleteWhenNoAuctionsAreDue() {
+
+        stubEmptyRepositoryResults();
+
+        org.assertj.core.api.Assertions.assertThatCode(
+                () -> schedulingService.processAuctionSchedules()
+        ).doesNotThrowAnyException();
+
+        verify(auctionRepository, times(2))
+                .findByStatusAndStartsAtLessThanEqual(
+                        any(AuctionStatus.class),
+                        any(Instant.class)
+                );
+        }
+
+        private void stubEmptyRepositoryResults() {
+
+        when(auctionRepository.findByStatusAndStartsAtAfter(
+                eq(AuctionStatus.APPROVED),
+                any(Instant.class)
+        )).thenReturn(List.of());
+
+        when(auctionRepository.findByStatusAndStartsAtLessThanEqual(
+                any(AuctionStatus.class),
+                any(Instant.class)
+        )).thenReturn(List.of());
+
+        when(auctionRepository.findByStatusAndEndsAtLessThanEqual(
+                eq(AuctionStatus.ACTIVE),
+                any(Instant.class)
+        )).thenReturn(List.of());
+        }
 }

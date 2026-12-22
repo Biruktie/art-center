@@ -45,7 +45,10 @@ public class PythonDiscoveryClient {
                     .toBodilessEntity();
             return true;
         } catch (Exception ex) {
-            log.debug("Discovery service unavailable; falling back to PostgreSQL discovery: {}", ex.getMessage());
+            log.debug(
+                    "Discovery health check failed: exceptionType={}",
+                    ex.getClass().getSimpleName()
+            );
             return false;
         }
     }
@@ -80,7 +83,10 @@ public class PythonDiscoveryClient {
             List<ScoredArtworkResult> sanitized = sanitizeScores(response.results());
             return Optional.of(sanitized);
         } catch (Exception ex) {
-            log.warn("Discovery recommendation call failed; falling back to core ordering: {}", ex.getMessage());
+            log.warn(
+                    "Discovery recommendation call failed; falling back to core ordering: exceptionType={}",
+                    ex.getClass().getSimpleName()
+            );
             return Optional.empty();
         }
     }
@@ -133,7 +139,10 @@ public class PythonDiscoveryClient {
                     false
             ));
         } catch (Exception ex) {
-            log.warn("Discovery similarity search failed; falling back safely: {}", ex.getMessage());
+            log.warn(
+                    "Discovery similarity search failed; falling back safely: exceptionType={}",
+                    ex.getClass().getSimpleName()
+            );
             return Optional.empty();
         }
     }

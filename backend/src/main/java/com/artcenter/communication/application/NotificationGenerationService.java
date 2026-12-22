@@ -50,7 +50,7 @@ public class NotificationGenerationService implements NotificationGenerationPort
         String body = sanitizeOptional(command.body(), MAX_BODY_LENGTH);
 
         if (!userLookupPort.existsById(command.recipientId())) {
-            log.debug("Skipping notification for non-persisted or unknown recipient {}", command.recipientId());
+            log.debug("Skipping notification for non-persisted or unknown recipient.");
             return Optional.empty();
         }
 
@@ -75,12 +75,7 @@ public class NotificationGenerationService implements NotificationGenerationPort
             return Optional.of(saved.getId());
         } catch (DataIntegrityViolationException ex) {
             // Concurrent retry hit uq_notifications_recipient_source; treat as idempotent no-op.
-            log.debug(
-                    "Duplicate notification ignored for recipient {} and event {}:{}",
-                    command.recipientId(),
-                    sourceEventType,
-                    sourceEventId
-            );
+            log.debug("Duplicate notification ignored: eventType={}", sourceEventType);
             return Optional.empty();
         }
     }

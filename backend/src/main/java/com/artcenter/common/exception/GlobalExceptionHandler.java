@@ -1,11 +1,13 @@
 package com.artcenter.common.exception;
 
+import com.artcenter.common.config.CorrelationIdFilter;
 import com.artcenter.communication.domain.ConversationAccessDeniedException;
 import com.artcenter.communication.domain.ConversationNotFoundException;
 import com.artcenter.communication.domain.InvalidMessageException;
 import com.artcenter.communication.domain.UserBlockedException;
 import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
+import org.slf4j.MDC;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -26,6 +28,10 @@ import java.util.Map;
 public class GlobalExceptionHandler {
 
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
+
+    private String correlationId() {
+        return MDC.get(CorrelationIdFilter.MDC_KEY);
+    }
 
     @ExceptionHandler(DomainException.class)
     public ResponseEntity<ApiError> handleDomain(
@@ -52,7 +58,8 @@ public class GlobalExceptionHandler {
                 "VALIDATION_ERROR",
                 "One or more fields failed validation.",
                 request.getRequestURI(),
-                fields
+                fields,
+                correlationId()
         ));
     }
 
@@ -101,7 +108,13 @@ public class GlobalExceptionHandler {
             Exception ex,
             HttpServletRequest request
     ) {
-        log.error("Unhandled exception at {}", request.getRequestURI(), ex);
+        log.error(
+                "Unhandled request exception: correlationId={}, path={}, exceptionType={}",
+                correlationId(),
+                request.getRequestURI(),
+                ex.getClass().getSimpleName()
+        );
+
         return buildError(
                 HttpStatus.INTERNAL_SERVER_ERROR,
                 "INTERNAL_ERROR",
@@ -123,7 +136,8 @@ public class GlobalExceptionHandler {
                 code,
                 message,
                 request.getRequestURI(),
-                null
+                null,
+                correlationId()
         ));
     }
 }

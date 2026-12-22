@@ -5,6 +5,8 @@ import com.artcenter.identity.application.JwtCookieAuthenticationFilter;
 import com.artcenter.identity.application.JwtTokenService;
 import com.artcenter.identity.infrastructure.UserAccountRepository;
 import com.artcenter.identity.infrastructure.UserRoleRepository;
+import com.artcenter.common.config.CorrelationIdFilter;
+import org.slf4j.MDC;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.ObjectProvider;
@@ -64,7 +66,8 @@ public class SecurityConfig {
                             "UNAUTHENTICATED",
                             "Authentication is required.",
                             request.getRequestURI(),
-                            null
+                            null,
+                            MDC.get(CorrelationIdFilter.MDC_KEY)
                     ));
                 }))
                 .authorizeHttpRequests(auth -> auth
@@ -73,11 +76,14 @@ public class SecurityConfig {
                         .requestMatchers(
                                 "/api/v1/health",
                                 "/api/v1/auth/**",
-                                "/actuator/health",
                                 "/swagger-ui.html",
                                 "/swagger-ui/**",
-                                "/v3/api-docs/**"
+                                "/v3/api-docs/**",
+                                "/actuator/health",
+                                "/actuator/health/liveness",
+                                "/actuator/health/readiness"
                         ).permitAll()
+                        .requestMatchers("/actuator/health/dependencies").hasRole("ADMIN")
                         .anyRequest().authenticated()
                 );
 
@@ -115,4 +121,5 @@ public class SecurityConfig {
         source.registerCorsConfiguration("/**", config);
         return source;
     }
+    
 }

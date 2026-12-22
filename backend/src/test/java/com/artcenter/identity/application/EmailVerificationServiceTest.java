@@ -1,6 +1,7 @@
 package com.artcenter.identity.application;
 
 import com.artcenter.common.exception.DomainException;
+import com.artcenter.common.ports.EmailDeliveryCategory;
 import com.artcenter.common.ports.EmailDeliveryResult;
 import com.artcenter.common.ports.EmailSenderPort;
 import com.artcenter.identity.api.UserProfileResponse;
@@ -49,7 +50,8 @@ class EmailVerificationServiceTest {
         verify(emailSenderPort).send(
                 org.mockito.ArgumentMatchers.eq(user.getEmail()),
                 org.mockito.ArgumentMatchers.anyString(),
-                bodyCaptor.capture()
+                bodyCaptor.capture(),
+                org.mockito.ArgumentMatchers.eq(EmailDeliveryCategory.VERIFICATION)
         );
         String rawToken = bodyCaptor.getValue().replaceAll("(?s).*token=([^\\s]+).*", "$1");
 
@@ -75,7 +77,8 @@ class EmailVerificationServiceTest {
         verify(emailSenderPort, org.mockito.Mockito.times(2)).send(
                 org.mockito.ArgumentMatchers.eq(user.getEmail()),
                 org.mockito.ArgumentMatchers.anyString(),
-                bodyCaptor.capture()
+                bodyCaptor.capture(),
+                org.mockito.ArgumentMatchers.eq(EmailDeliveryCategory.VERIFICATION)
         );
         String firstToken = extractToken(bodyCaptor.getAllValues().get(0));
         String secondToken = extractToken(bodyCaptor.getAllValues().get(1));
@@ -89,19 +92,27 @@ class EmailVerificationServiceTest {
     @Test
     void failedDeliveryLeavesEmailUnverified() {
         UserAccount user = createPendingUser();
-        doThrow(new IllegalStateException("smtp down")).when(emailSenderPort).send(
-                org.mockito.ArgumentMatchers.anyString(),
-                org.mockito.ArgumentMatchers.anyString(),
-                org.mockito.ArgumentMatchers.anyString()
-        );
+
+        doThrow(new IllegalStateException("smtp down"))
+                .when(emailSenderPort)
+                .send(
+                        org.mockito.ArgumentMatchers.anyString(),
+                        org.mockito.ArgumentMatchers.anyString(),
+                        org.mockito.ArgumentMatchers.anyString(),
+                        org.mockito.ArgumentMatchers.eq(EmailDeliveryCategory.VERIFICATION)
+                );
 
         assertThatThrownBy(() -> emailVerificationService.sendVerification(user))
                 .isInstanceOf(DomainException.class)
                 .satisfies(exception -> {
-                    DomainException domainException = (DomainException) exception;
-                    assertThat(domainException.getCode()).isEqualTo("EMAIL_DELIVERY_FAILED");
+                        DomainException domainException = (DomainException) exception;
+                        assertThat(domainException.getCode())
+                                .isEqualTo("EMAIL_DELIVERY_FAILED");
                 });
-        assertThat(userAccountRepository.findById(user.getId()).orElseThrow().isEmailVerified()).isFalse();
+
+        assertThat(userAccountRepository.findById(user.getId())
+                .orElseThrow()
+                .isEmailVerified()).isFalse();
     }
 
     @Test
