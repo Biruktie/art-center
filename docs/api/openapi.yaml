@@ -2636,6 +2636,11 @@ components:
         type: string
         format: uuid
 
+    correlationId:
+      type: string
+      description: Identifier used to correlate the request across application logs.
+      nullable: true
+
   responses:
     BadRequest:
       description: Validation error (fieldErrors lists offending fields)

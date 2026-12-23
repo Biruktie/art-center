@@ -1,3 +1,4 @@
+
 package com.artcenter.communication.application;
 
 import com.artcenter.communication.domain.NotificationCategory;
@@ -31,6 +32,9 @@ class PlatformNotificationEventListenerTest {
     @Mock
     private UserLookupPort userLookupPort;
 
+    @Mock
+    private NotificationFailureTrackingService failureTrackingService;
+
     @InjectMocks
     private PlatformNotificationEventListener listener;
 
@@ -49,51 +53,152 @@ class PlatformNotificationEventListenerTest {
                 Instant.now()
         ));
 
-        ArgumentCaptor<GenerateNotificationCommand> captor = ArgumentCaptor.forClass(GenerateNotificationCommand.class);
+        ArgumentCaptor<GenerateNotificationCommand> captor =
+                ArgumentCaptor.forClass(GenerateNotificationCommand.class);
+
         verify(notificationGenerationPort, times(1)).generate(captor.capture());
 
         GenerateNotificationCommand cmd = captor.getValue();
+
         assertThat(cmd.recipientId()).isEqualTo(recipientId);
         assertThat(cmd.category()).isEqualTo(NotificationCategory.MESSAGES);
         assertThat(cmd.sourceEventType()).isEqualTo("MESSAGE_CREATED");
         assertThat(cmd.sourceEventId()).isEqualTo(messageId.toString());
-        assertThat(cmd.body()).doesNotContain(senderId.toString()).doesNotContain(conversationId.toString());
+        assertThat(cmd.body())
+                .doesNotContain(senderId.toString())
+                .doesNotContain(conversationId.toString());
+
+        verifyNoInteractions(failureTrackingService);
     }
 
     @Test
     void onboardingAndSecurityEventsMapToSecurityNotificationsSafely() {
         UUID applicantId = UUID.randomUUID();
         UUID appId = UUID.randomUUID();
+
         listener.onArtistApplicationSubmitted(new ArtistApplicationSubmittedEvent(
-                appId, applicantId, "artist@example.com", "Selam Studio", Instant.now()
+                appId,
+                applicantId,
+                "artist@example.com",
+                "SelamStudio",
+                Instant.now()
         ));
 
         UUID invitationId = UUID.randomUUID();
         UUID invitedUserId = UUID.randomUUID();
-        when(userLookupPort.findUserIdByEmail("invitee@example.com")).thenReturn(Optional.of(invitedUserId));
+
+        when(userLookupPort.findUserIdByEmail("invitee@example.com"))
+                .thenReturn(Optional.of(invitedUserId));
+
         listener.onArtistInvitationIssued(new ArtistInvitationIssuedEvent(
-                invitationId, UUID.randomUUID(), "invitee@example.com", Instant.now().plusSeconds(3600)
+                invitationId,
+                UUID.randomUUID(),
+                "invitee@example.com",
+                Instant.now().plusSeconds(3600)
         ));
+
         listener.onArtistInvitationAccepted(new ArtistInvitationAcceptedEvent(
-                invitationId, invitedUserId, "invitee@example.com", Instant.now()
+                invitationId,
+                invitedUserId,
+                "invitee@example.com",
+                Instant.now()
         ));
 
         verify(notificationGenerationPort, times(3)).generate(any());
+        verifyNoInteractions(failureTrackingService);
     }
 
     @Test
-    void notificationPersistenceFailureNeverPropagatesOrCorruptsOriginatingAction() {
+    void notificationPersistenceFailureIsRecordedAndNeverPropagates() {
+        UUID eventId = UUID.randomUUID();
+
         when(notificationGenerationPort.generate(any()))
                 .thenThrow(new IllegalStateException("Simulated notification store outage"));
 
-        assertThatCode(() -> listener.onPlatformNotification(new PlatformNotificationEvent(
-                NotificationCategory.AUCTIONS,
-                UUID.randomUUID(),
-                "Outbid notice",
-                "Another collector placed a higher bid.",
-                "AUCTION_OUTBID",
-                UUID.randomUUID().toString(),
-                Instant.now()
-        ))).doesNotThrowAnyException();
+        assertThatCode(() -> listener.onPlatformNotification(
+                newPlatformNotificationEvent(
+                        NotificationCategory.AUCTIONS,
+                        UUID.randomUUID(),
+                        "Outbid notice",
+                        "Another collector placed a higher bid.",
+                        "AUCTION_OUTBID",
+                        eventId.toString(),
+                        Instant.now()
+                )
+        )).doesNotThrowAnyException();
+
+        verify(failureTrackingService).record(
+                eq("AUCTION_OUTBID"),
+                any(IllegalStateException.class)
+        );
+    }
+
+    @Test
+    void invitationRecipientResolutionFailureIsRecordedSafely() {
+        UUID invitationId = UUID.randomUUID();
+
+        when(userLookupPort.findUserIdByEmail("invitee@example.com"))
+                .thenThrow(new IllegalStateException("Simulated user lookup outage"));
+
+        assertThatCode(() -> listener.onArtistInvitationIssued(
+                new ArtistInvitationIssuedEvent(
+                        invitationId,
+                        UUID.randomUUID(),
+                        "invitee@example.com",
+                        Instant.now().plusSeconds(3600)
+                )
+        )).doesNotThrowAnyException();
+
+        verify(failureTrackingService).record(
+                eq("ARTIST_INVITATION_ISSUED"),
+                any(IllegalStateException.class)
+        );
+    }
+
+    @Test
+    void failureTrackingFailureNeverPropagates() {
+        when(notificationGenerationPort.generate(any()))
+                .thenThrow(new IllegalStateException("Notification store outage"));
+
+        doThrow(new IllegalStateException("Tracking database outage"))
+                .when(failureTrackingService)
+                .record(anyString(), any(RuntimeException.class));
+
+        assertThatCode(() -> listener.onPlatformNotification(
+                newPlatformNotificationEvent(
+                        NotificationCategory.AUCTIONS,
+                        UUID.randomUUID(),
+                        "Auction update",
+                        "An auction has been updated.",
+                        "AUCTION_UPDATED",
+                        UUID.randomUUID().toString(),
+                        Instant.now()
+                )
+        )).doesNotThrowAnyException();
+
+        verify(failureTrackingService).record(
+                eq("AUCTION_UPDATED"),
+                any(IllegalStateException.class)
+        );
+    }
+
+    private PlatformNotificationEvent newPlatformNotificationEvent(
+        NotificationCategory category,
+        UUID recipientId,
+        String title,
+        String body,
+        String sourceEventType,
+        String sourceEventId,
+        Instant createdAt
+    ) {
+        return new PlatformNotificationEvent(
+                category,
+                recipientId,
+                title,
+                body,
+                sourceEventType,
+                sourceEventId,
+                createdAt
+        );
     }
 }

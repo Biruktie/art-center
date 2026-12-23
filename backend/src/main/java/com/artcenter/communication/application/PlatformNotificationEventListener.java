@@ -5,6 +5,7 @@ import com.artcenter.identity.application.ArtistApplicationSubmittedEvent;
 import com.artcenter.identity.application.ArtistInvitationAcceptedEvent;
 import com.artcenter.identity.application.ArtistInvitationIssuedEvent;
 import com.artcenter.identity.application.UserLookupPort;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -25,12 +26,17 @@ public class PlatformNotificationEventListener {
     private final NotificationGenerationPort notificationGenerationPort;
     private final UserLookupPort userLookupPort;
 
+    private final NotificationFailureTrackingService failureTrackingService;
+
     public PlatformNotificationEventListener(
             NotificationGenerationPort notificationGenerationPort,
-            UserLookupPort userLookupPort
+            UserLookupPort userLookupPort,
+            NotificationFailureTrackingService failureTrackingService
+
     ) {
         this.notificationGenerationPort = notificationGenerationPort;
         this.userLookupPort = userLookupPort;
+        this.failureTrackingService = failureTrackingService;
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
@@ -114,10 +120,18 @@ public class PlatformNotificationEventListener {
                     )));
         } catch (RuntimeException ex) {
             log.error(
-                    "Failed to resolve invitation notification for invitationId={}",
-                    event.invitationId(),
-                    ex
+                    "Notification recipient resolution failed: eventType=ARTIST_INVITATION_ISSUED, exceptionType={}",
+                    ex.getClass().getSimpleName()
             );
+
+            try {
+                failureTrackingService.record("ARTIST_INVITATION_ISSUED", ex);
+            } catch (RuntimeException trackingException) {
+                log.error(
+                        "Could not persist notification failure: eventType=ARTIST_INVITATION_ISSUED, exceptionType={}",
+                        trackingException.getClass().getSimpleName()
+                );
+            }
         }
     }
 
@@ -126,11 +140,20 @@ public class PlatformNotificationEventListener {
             notificationGenerationPort.generate(command);
         } catch (RuntimeException ex) {
             log.error(
-                    "Notification generation failed safely for sourceEventType={} sourceEventId={}",
+                    "Notification generation failed: eventType={}, exceptionType={}",
                     command.sourceEventType(),
-                    command.sourceEventId(),
-                    ex
+                    ex.getClass().getSimpleName()
             );
+
+            try {
+                failureTrackingService.record(command.sourceEventType(), ex);
+            } catch (RuntimeException trackingException) {
+                log.error(
+                        "Could not persist notification failure: eventType={}, exceptionType={}",
+                        command.sourceEventType(),
+                        trackingException.getClass().getSimpleName()
+                );
+            }
         }
     }
 }

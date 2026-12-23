@@ -76,7 +76,12 @@ class RegistrationTransactionTest {
 
     @Test
     void commitsPendingAccountWhenSmsAndEmailDeliveryBothFail() {
-        doCallRealMethod().when(emailSenderPort).send(anyString(), anyString(), anyString());
+        doCallRealMethod().when(emailSenderPort).send(
+                anyString(),
+                anyString(),
+                anyString(),
+                any(com.artcenter.common.ports.EmailDeliveryCategory.class)
+        );
         when(emailSenderPort.deliver(any())).thenReturn(
                 EmailDeliveryResult.failure("smtp", "SMTP_DELIVERY_FAILED", "SMTP unavailable.")
         );
