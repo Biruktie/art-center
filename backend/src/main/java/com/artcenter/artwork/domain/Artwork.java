@@ -223,6 +223,18 @@ public class Artwork {
         }
     }
 
+    public void reserveForBuyNow() {
+        if (!"Available".equals(this.commercialStatus)) {
+            throw new DomainException(
+                    HttpStatus.CONFLICT,
+                    "ARTWORK_NOT_AVAILABLE",
+                    "This artwork is no longer available."
+            );
+        }
+
+        this.commercialStatus = "Reserved";
+    }
+
     @PrePersist
     void onCreate() {
         Instant now = Instant.now();

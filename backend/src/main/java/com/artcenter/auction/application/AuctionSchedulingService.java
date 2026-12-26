@@ -24,9 +24,14 @@ public class AuctionSchedulingService {
     private static final String JOB_EXECUTION_ID_KEY = "jobExecutionId";
 
     private final AuctionRepository auctionRepository;
+    private final AuctionOutcomeService auctionOutcomeService;
 
-    public AuctionSchedulingService(AuctionRepository auctionRepository) {
+    public AuctionSchedulingService(
+            AuctionRepository auctionRepository,
+            AuctionOutcomeService auctionOutcomeService
+    ) {
         this.auctionRepository = auctionRepository;
+        this.auctionOutcomeService = auctionOutcomeService;
     }
 
     @Scheduled(
@@ -74,11 +79,15 @@ public class AuctionSchedulingService {
                             now
                     );
 
+            int closedCount = 0;
+
             for (Auction candidate : endedAuctions) {
-                auctionRepository.findByIdForUpdate(candidate.getId())
-                        .filter(auction -> auction.getStatus() == AuctionStatus.ACTIVE)
-                        .filter(auction -> !auction.getEndsAt().isAfter(now))
-                        .ifPresent(Auction::close);
+                if (auctionOutcomeService.finalizeExpiredAuction(
+                        candidate.getId(),
+                        now
+                )) {
+                        closedCount++;
+                }
             }
 
             long durationMs =
@@ -91,7 +100,7 @@ public class AuctionSchedulingService {
                     scheduledCount,
                     activatedApprovedCount,
                     activatedScheduledCount,
-                    endedAuctions.size(),
+                    closedCount,
                     durationMs
             );
 
