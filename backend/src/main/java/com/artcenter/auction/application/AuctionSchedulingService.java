@@ -4,6 +4,8 @@ package com.artcenter.auction.application;
 import com.artcenter.auction.domain.Auction;
 import com.artcenter.auction.domain.AuctionStatus;
 import com.artcenter.auction.infrastructure.AuctionRepository;
+import com.artcenter.artwork.application.ArtworkStatusService;
+import com.artcenter.artwork.domain.AuctionParticipationStatus;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
@@ -25,13 +27,16 @@ public class AuctionSchedulingService {
 
     private final AuctionRepository auctionRepository;
     private final AuctionOutcomeService auctionOutcomeService;
+    private final ArtworkStatusService artworkStatusService;
 
     public AuctionSchedulingService(
             AuctionRepository auctionRepository,
-            AuctionOutcomeService auctionOutcomeService
+            AuctionOutcomeService auctionOutcomeService,
+            ArtworkStatusService artworkStatusService
     ) {
         this.auctionRepository = auctionRepository;
         this.auctionOutcomeService = auctionOutcomeService;
+        this.artworkStatusService = artworkStatusService;
     }
 
     @Scheduled(
@@ -60,6 +65,8 @@ public class AuctionSchedulingService {
 
             for (Auction auction : approvedFutureAuctions) {
                 auction.schedule();
+                artworkStatusService.transitionAuctionFromSchedule(auction.getArtworkId(), AuctionParticipationStatus.SCHEDULED,
+                        auction.getArtistId(), "Auction scheduled.");
             }
 
             int scheduledCount = approvedFutureAuctions.size();
@@ -86,7 +93,13 @@ public class AuctionSchedulingService {
                         candidate.getId(),
                         now
                 )) {
-                        closedCount++;
+                    artworkStatusService.transitionAuctionFromSchedule(
+                            candidate.getArtworkId(),
+                            AuctionParticipationStatus.CLOSED,
+                            candidate.getArtistId(),
+                            "Auction closed."
+                    );
+                    closedCount++;
                 }
             }
 
@@ -129,6 +142,8 @@ public class AuctionSchedulingService {
 
         for (Auction auction : dueAuctions) {
             auction.activate();
+            artworkStatusService.transitionAuctionFromSchedule(auction.getArtworkId(), AuctionParticipationStatus.ACTIVE,
+                    auction.getArtistId(), "Auction activated.");
         }
 
         return dueAuctions.size();

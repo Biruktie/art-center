@@ -4,6 +4,7 @@ package com.artcenter.auction.application;
 import com.artcenter.auction.domain.Auction;
 import com.artcenter.auction.domain.AuctionStatus;
 import com.artcenter.auction.infrastructure.AuctionRepository;
+import com.artcenter.artwork.application.ArtworkStatusService;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -38,6 +39,9 @@ class AuctionSchedulingServiceTest {
 
     @Mock
     private AuctionOutcomeService auctionOutcomeService;
+
+    @Mock
+    private ArtworkStatusService artworkStatusService;
 
     @InjectMocks
     private AuctionSchedulingService schedulingService;

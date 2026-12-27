@@ -12,6 +12,7 @@ import com.artcenter.artwork.domain.Artwork;
 import com.artcenter.artwork.domain.LifecycleState;
 import com.artcenter.artwork.domain.Visibility;
 import com.artcenter.artwork.infrastructure.ArtworkRepository;
+import com.artcenter.artwork.application.ArtworkStatusService;
 import com.artcenter.identity.application.AuthenticatedUserSummary;
 import com.artcenter.identity.application.CurrentUserPort;
 
@@ -46,6 +47,9 @@ class AuctionServiceTest {
 
     @Mock
     private AuctionPricingValidator pricingValidator;
+
+    @Mock
+    private ArtworkStatusService artworkStatusService;
 
     @InjectMocks
     private AuctionService auctionService;
