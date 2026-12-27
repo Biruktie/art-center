@@ -150,6 +150,14 @@ public class AuctionService {
             );
         }
 
+        if (artwork.isModerationRestricted()) {
+            throw new DomainException(
+                    HttpStatus.FORBIDDEN,
+                    "ARTWORK_MODERATION_RESTRICTED",
+                    "This artwork is restricted by moderation."
+            );
+        }
+
         if (artwork.getVisibility() != Visibility.PUBLIC
                 && artwork.getVisibility() != Visibility.UNLISTED) {
             throw new DomainException(

@@ -26,10 +26,16 @@ public class AuctionSchedulingService {
     private static final String JOB_EXECUTION_ID_KEY = "jobExecutionId";
 
     private final AuctionRepository auctionRepository;
+    private final AuctionOutcomeService auctionOutcomeService;
     private final ArtworkStatusService artworkStatusService;
 
-    public AuctionSchedulingService(AuctionRepository auctionRepository, ArtworkStatusService artworkStatusService) {
+    public AuctionSchedulingService(
+            AuctionRepository auctionRepository,
+            AuctionOutcomeService auctionOutcomeService,
+            ArtworkStatusService artworkStatusService
+    ) {
         this.auctionRepository = auctionRepository;
+        this.auctionOutcomeService = auctionOutcomeService;
         this.artworkStatusService = artworkStatusService;
     }
 
@@ -80,15 +86,21 @@ public class AuctionSchedulingService {
                             now
                     );
 
+            int closedCount = 0;
+
             for (Auction candidate : endedAuctions) {
-                auctionRepository.findByIdForUpdate(candidate.getId())
-                        .filter(auction -> auction.getStatus() == AuctionStatus.ACTIVE)
-                        .filter(auction -> !auction.getEndsAt().isAfter(now))
-                        .ifPresent(auction -> {
-                            auction.close();
-                            artworkStatusService.transitionAuctionFromSchedule(auction.getArtworkId(), AuctionParticipationStatus.CLOSED,
-                                    auction.getArtistId(), "Auction closed.");
-                        });
+                if (auctionOutcomeService.finalizeExpiredAuction(
+                        candidate.getId(),
+                        now
+                )) {
+                    artworkStatusService.transitionAuctionFromSchedule(
+                            candidate.getArtworkId(),
+                            AuctionParticipationStatus.CLOSED,
+                            candidate.getArtistId(),
+                            "Auction closed."
+                    );
+                    closedCount++;
+                }
             }
 
             long durationMs =
@@ -101,7 +113,7 @@ public class AuctionSchedulingService {
                     scheduledCount,
                     activatedApprovedCount,
                     activatedScheduledCount,
-                    endedAuctions.size(),
+                    closedCount,
                     durationMs
             );
 

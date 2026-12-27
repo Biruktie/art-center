@@ -7,6 +7,7 @@ import com.artcenter.auction.api.UpdateAuctionPricingRequest;
 import com.artcenter.auction.domain.Auction;
 import com.artcenter.auction.domain.AuctionStatus;
 import com.artcenter.auction.infrastructure.AuctionRepository;
+import com.artcenter.common.exception.DomainException;
 import com.artcenter.artwork.domain.Artwork;
 import com.artcenter.artwork.domain.LifecycleState;
 import com.artcenter.artwork.domain.Visibility;
@@ -197,6 +198,30 @@ class AuctionServiceTest {
 
         verify(auctionRepository, never()).save(any());
     }
+
+    @Test
+    void createAuction_shouldRejectModerationRestrictedArtwork() {
+
+        givenEligibleArtist();
+
+        when(artworkRepository.findByIdAndArtistId(
+                artworkId, artistId
+        )).thenReturn(Optional.of(artwork));
+
+        when(artwork.getLifecycleState())
+                .thenReturn(LifecycleState.PUBLISHED);
+
+        when(artwork.isModerationRestricted())
+                .thenReturn(true);
+
+        assertThatThrownBy(() -> auctionService.createAuction(request))
+                .isInstanceOf(DomainException.class)
+                .hasMessageContaining("restricted by moderation");
+
+        verify(auctionRepository, never()).save(any());
+        verify(pricingValidator, never())
+                .validate(any(), any(), any(), any());
+        }
 
     @Test
     void createAuction_shouldRejectArtworkAlreadyInAuction() {

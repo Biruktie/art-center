@@ -38,6 +38,9 @@ class AuctionSchedulingServiceTest {
     private AuctionRepository auctionRepository;
 
     @Mock
+    private AuctionOutcomeService auctionOutcomeService;
+
+    @Mock
     private ArtworkStatusService artworkStatusService;
 
     @InjectMocks
@@ -212,13 +215,17 @@ class AuctionSchedulingServiceTest {
                 any(Instant.class)
         )).thenReturn(List.of(auction));
 
-        when(auctionRepository.findByIdForUpdate(auction.getId()))
-                .thenReturn(Optional.of(auction));
+        when(auctionOutcomeService.finalizeExpiredAuction(
+                eq(auction.getId()),
+                any(Instant.class)
+        )).thenReturn(true);
 
         schedulingService.processAuctionSchedules();
 
-        assertThat(auction.getStatus())
-                .isEqualTo(AuctionStatus.CLOSED);
+        verify(auctionOutcomeService).finalizeExpiredAuction(
+                eq(auction.getId()),
+                any(Instant.class)
+        );
     }
 
     @Test

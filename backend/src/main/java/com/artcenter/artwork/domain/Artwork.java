@@ -79,6 +79,9 @@ public class Artwork {
     @Column(nullable = false, length = 32)
     private Visibility visibility = Visibility.PRIVATE;
 
+    @Column(name = "moderation_restricted", nullable = false)
+    private boolean moderationRestricted = false;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "visibility_before_archive", length = 32)
     private Visibility visibilityBeforeArchive;
@@ -240,13 +243,34 @@ public class Artwork {
     }
 
     public void ensurePrivateDraftInvariant() {
-        if (this.lifecycleState != LifecycleState.DRAFT || this.visibility != Visibility.PRIVATE) {
+        if (moderationRestricted) {
+            throw new DomainException(
+                    HttpStatus.FORBIDDEN,
+                    "ARTWORK_MODERATION_RESTRICTED",
+                    "This artwork is restricted by moderation."
+            );
+        }
+
+        if (this.lifecycleState != LifecycleState.DRAFT
+                || this.visibility != Visibility.PRIVATE) {
             throw new DomainException(
                     HttpStatus.FORBIDDEN,
                     "DRAFT_PUBLICATION_LOCKED",
                     "Only private DRAFT artworks can be modified inside the pending artist workspace."
             );
         }
+    }
+
+    public void reserveForBuyNow() {
+        if (!"Available".equals(this.commercialStatus)) {
+            throw new DomainException(
+                    HttpStatus.CONFLICT,
+                    "ARTWORK_NOT_AVAILABLE",
+                    "This artwork is no longer available."
+            );
+        }
+
+        this.commercialStatus = "Reserved";
     }
 
     public void updateMetadata(String title, String description, Set<String> tags, String medium,
@@ -369,6 +393,10 @@ public class Artwork {
     public boolean isAdministrativelyRestricted() { return administrativelyRestricted; }
     public String getAdministrativeRestrictionReason() { return administrativeRestrictionReason; }
 
+    public boolean isModerationRestricted() {
+        return moderationRestricted;
+    }
+
     public boolean isAuthenticityConfirmed() {
         return authenticityConfirmed;
     }
@@ -454,6 +482,11 @@ public class Artwork {
             throw new IllegalArgumentException("imageUrl must not be blank.");
         }
         this.imageUrl = imageUrl;
+    }
+
+    public void restrictForModeration() {
+        this.moderationRestricted = true;
+        this.visibility = Visibility.PRIVATE;
     }
 
     public String getOwnershipDetails() { return ownershipDetails; }
