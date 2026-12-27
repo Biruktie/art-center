@@ -249,7 +249,19 @@ public class Auction {
         this.status = AuctionStatus.CLOSED;
     }
 
-    private void ensureCanBuyNow() {
+    public void cancelForModeration() {
+        if (status == AuctionStatus.CLOSED || status == AuctionStatus.CANCELLED) {
+            throw new DomainException(
+                    HttpStatus.CONFLICT,
+                    "AUCTION_CANNOT_BE_CANCELLED",
+                    "A closed or cancelled auction cannot be cancelled."
+            );
+        }
+
+        this.status = AuctionStatus.CANCELLED;
+        this.closedAt = Instant.now();
+    }
+        private void ensureCanBuyNow() {
         if (this.status != AuctionStatus.ACTIVE) {
             throw new DomainException(
                     HttpStatus.CONFLICT,

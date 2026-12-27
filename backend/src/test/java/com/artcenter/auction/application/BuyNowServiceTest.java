@@ -212,6 +212,29 @@ class BuyNowServiceTest {
     }
 
     @Test
+    void shouldRejectBuyNowForModerationRestrictedArtwork() {
+        Auction auction = createActiveAuction();
+
+        when(auctionRepository.findByIdForUpdate(auctionId))
+                .thenReturn(Optional.of(auction));
+
+        stubArtworkLookup();
+
+        when(artwork.isModerationRestricted()).thenReturn(true);
+
+        stubFirstIdempotencyExecution();
+
+        assertThatThrownBy(() ->
+                buyNowService.buyNow(auctionId, idempotencyKey)
+        ).isInstanceOf(DomainException.class)
+        .hasMessageContaining("no longer eligible for purchase");
+
+        assertThat(auction.getStatus()).isEqualTo(AuctionStatus.ACTIVE);
+
+        verify(artwork, never()).reserveForBuyNow();
+        }
+
+    @Test
     void shouldRejectBuyNowWhenArtworkIsNotPublicOrUnlisted() {
         Auction auction = createActiveAuction();
 

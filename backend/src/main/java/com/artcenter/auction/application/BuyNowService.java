@@ -123,6 +123,8 @@ public class BuyNowService {
             );
         }
 
+        
+
         Artwork artwork = artworkRepository.findByIdForUpdate(
                 auction.getArtworkId()
         ).orElseThrow(() -> new DomainException(
@@ -131,14 +133,15 @@ public class BuyNowService {
                 "The artwork associated with this auction could not be found."
         ));
 
-        if (artwork.getLifecycleState() != LifecycleState.PUBLISHED
+        if (artwork.isModerationRestricted()
+                || artwork.getLifecycleState() != LifecycleState.PUBLISHED
                 || (artwork.getVisibility() != Visibility.PUBLIC
                 && artwork.getVisibility() != Visibility.UNLISTED)) {
-            throw new DomainException(
+             throw new DomainException(
                     HttpStatus.CONFLICT,
                     "ARTWORK_NOT_ELIGIBLE",
                     "This artwork is no longer eligible for purchase."
-            );
+                        );
         }
 
         artwork.reserveForBuyNow();
