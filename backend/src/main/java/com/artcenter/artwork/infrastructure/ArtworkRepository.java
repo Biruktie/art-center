@@ -17,6 +17,10 @@ import java.util.Optional;
 import java.util.UUID;
 
 public interface ArtworkRepository extends JpaRepository<Artwork, UUID> {
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT a FROM Artwork a WHERE a.id = :id AND a.artistId = :artistId")
+    Optional<Artwork> findByIdAndArtistIdForUpdate(@Param("id") UUID id, @Param("artistId") UUID artistId);
+
     List<Artwork> findAllByArtistIdOrderByUpdatedAtDesc(UUID artistId);
 
     List<Artwork> findByArtistIdAndLifecycleStateAndVisibilityOrderByUpdatedAtDesc(
