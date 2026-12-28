@@ -3,10 +3,12 @@ from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, 
 from app.core.config import get_settings
 from app.core.security import verify_internal_token
 from app.schemas.models import (
+    PersonalizedRecommendationRequest,
     RecommendationRequest,
     RecommendationResponse,
     SimilaritySearchResponse,
 )
+from app.services.personalized_recommender import rank_personalized_recommendations
 from app.services.recommender import rank_recommendations
 from app.services.similarity import search_similar_artworks
 
@@ -26,6 +28,18 @@ def health() -> dict[str, str]:
 )
 def recommendations(payload: RecommendationRequest) -> RecommendationResponse:
     return RecommendationResponse(results=rank_recommendations(payload))
+
+
+@router.post(
+    "/v1/recommendations/personalized",
+    response_model=RecommendationResponse,
+    dependencies=[Depends(verify_internal_token)],
+    tags=["Discovery"],
+)
+def personalized_recommendations(
+    payload: PersonalizedRecommendationRequest,
+) -> RecommendationResponse:
+    return RecommendationResponse(results=rank_personalized_recommendations(payload))
 
 
 @router.post(

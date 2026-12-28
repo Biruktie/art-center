@@ -50,6 +50,32 @@ paths:
           description: Missing or invalid X-Internal-Token
         "422":
           description: Request validation error
+  /v1/recommendations/personalized:
+    post:
+      summary: Rank public artworks using optional editorial and personalized signals (FR-DSC-004, deferred)
+      description: >
+        Optional post-MVP endpoint. Missing signals are reweighted independently.
+        Non-public candidates are excluded. A non-empty searchSort preserves candidate
+        order and bypasses recommendation reordering. This endpoint is not an MVP dependency.
+      security:
+        - InternalToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PersonalizedRecommendationRequest"
+      responses:
+        "200":
+          description: Ranked eligible artwork IDs with relevance scores
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RecommendationResponse"
+        "401":
+          description: Missing or invalid X-Internal-Token
+        "422":
+          description: Request validation error
   /v1/similarity/search:
     post:
       summary: Find visually similar public artworks from a reference image (ART-106)
@@ -128,6 +154,94 @@ components:
           maxItems: 500
           items:
             $ref: "#/components/schemas/CandidateMetadata"
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 12
+    PersonalizedArtworkCandidate:
+      type: object
+      required: [artworkId, isPublic]
+      properties:
+        artworkId:
+          type: string
+          maxLength: 128
+        isPublic:
+          type: boolean
+          description: Must be true for the candidate to be eligible for recommendations.
+        category:
+          type: string
+          nullable: true
+        medium:
+          type: string
+          nullable: true
+        tags:
+          type: array
+          items:
+            type: string
+        editorialRank:
+          type: integer
+          minimum: 1
+          nullable: true
+    RecommendationPreferences:
+      type: object
+      properties:
+        categories:
+          type: array
+          items:
+            type: string
+        mediums:
+          type: array
+          items:
+            type: string
+        tags:
+          type: array
+          items:
+            type: string
+    RecommendationBehaviorSignal:
+      type: object
+      required: [artworkId, action]
+      properties:
+        artworkId:
+          type: string
+          maxLength: 128
+        action:
+          type: string
+          enum: [view, like, save, dismiss]
+        category:
+          type: string
+          nullable: true
+        medium:
+          type: string
+          nullable: true
+        tags:
+          type: array
+          items:
+            type: string
+    PersonalizedRecommendationRequest:
+      type: object
+      properties:
+        candidates:
+          type: array
+          maxItems: 500
+          items:
+            $ref: "#/components/schemas/PersonalizedArtworkCandidate"
+        editorialArtworkIds:
+          type: array
+          maxItems: 500
+          items:
+            type: string
+        preferences:
+          $ref: "#/components/schemas/RecommendationPreferences"
+        behaviorSignals:
+          type: array
+          maxItems: 1000
+          items:
+            $ref: "#/components/schemas/RecommendationBehaviorSignal"
+        searchSort:
+          type: string
+          maxLength: 50
+          description: Non-empty only when preserving an explicit search sort.
         limit:
           type: integer
           minimum: 1

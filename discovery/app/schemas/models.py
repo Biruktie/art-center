@@ -1,3 +1,5 @@
+from typing import Literal
+
 from pydantic import BaseModel, Field, field_validator
 
 
@@ -40,6 +42,68 @@ class RecommendationRequest(BaseModel):
         if not trimmed:
             raise ValueError("userId must not be blank.")
         return trimmed
+
+
+class PersonalizedArtworkCandidate(BaseModel):
+    artwork_id: str = Field(..., alias="artworkId", min_length=1, max_length=128)
+    is_public: bool = Field(..., alias="isPublic")
+    category: str | None = Field(default=None, max_length=80)
+    medium: str | None = Field(default=None, max_length=80)
+    tags: list[str] = Field(default_factory=list, max_length=50)
+    editorial_rank: int | None = Field(default=None, alias="editorialRank", ge=1)
+
+    model_config = {"populate_by_name": True}
+
+    @field_validator("artwork_id")
+    @classmethod
+    def validate_artwork_id(cls, value: str) -> str:
+        trimmed = value.strip()
+        if not trimmed:
+            raise ValueError("Candidate artworkId must not be blank.")
+        return trimmed
+
+
+class RecommendationPreferences(BaseModel):
+    categories: list[str] = Field(default_factory=list, max_length=20)
+    mediums: list[str] = Field(default_factory=list, max_length=20)
+    tags: list[str] = Field(default_factory=list, max_length=50)
+
+
+class RecommendationBehaviorSignal(BaseModel):
+    artwork_id: str = Field(..., alias="artworkId", min_length=1, max_length=128)
+    action: Literal["view", "like", "save", "dismiss"]
+    category: str | None = Field(default=None, max_length=80)
+    medium: str | None = Field(default=None, max_length=80)
+    tags: list[str] = Field(default_factory=list, max_length=50)
+
+    model_config = {"populate_by_name": True}
+
+    @field_validator("artwork_id")
+    @classmethod
+    def validate_artwork_id(cls, value: str) -> str:
+        trimmed = value.strip()
+        if not trimmed:
+            raise ValueError("Behavior artworkId must not be blank.")
+        return trimmed
+
+
+class PersonalizedRecommendationRequest(BaseModel):
+    candidates: list[PersonalizedArtworkCandidate] = Field(default_factory=list, max_length=500)
+    editorial_artwork_ids: list[str] = Field(
+        default_factory=list,
+        alias="editorialArtworkIds",
+        max_length=500,
+    )
+    preferences: RecommendationPreferences | None = None
+    behavior_signals: list[RecommendationBehaviorSignal] = Field(
+        default_factory=list,
+        alias="behaviorSignals",
+        max_length=1000,
+    )
+    search_sort: str | None = Field(default=None, alias="searchSort", max_length=50)
+    limit: int = Field(default=12, ge=1, le=100)
+
+    model_config = {"populate_by_name": True}
 
 
 class ScoredArtwork(BaseModel):
