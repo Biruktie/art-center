@@ -73,19 +73,4 @@ public class IdentityUserLookupAdapter implements UserLookupPort {
                         user.isEmailVerified()
                 ));
     }
-
-    @Override
-    public Optional<NotificationRecipient> findNotificationRecipient(UUID userId) {
-        if (userId == null) {
-            return Optional.empty();
-        }
-        return userAccountRepository.findById(userId)
-                .map(user -> new NotificationRecipient(
-                        user.getId(),
-                        user.getEmail(),
-                        user.getFirstName(),
-                        user.getLastName(),
-                        user.isEmailVerified()
-                ));
-    }
 }
