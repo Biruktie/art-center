@@ -69,6 +69,25 @@ def test_recommendations_boosts_preferred_category_metadata() -> None:
     assert body["results"][0]["artworkId"] == "aw02"
 
 
+def test_personalized_recommendations_endpoint_excludes_private_candidates() -> None:
+    token = get_settings().discovery_internal_token
+    response = client.post(
+        "/v1/recommendations/personalized",
+        headers={"X-Internal-Token": token},
+        json={
+            "candidates": [
+                {"artworkId": "private", "isPublic": False, "editorialRank": 1},
+                {"artworkId": "public", "isPublic": True},
+            ],
+            "editorialArtworkIds": ["private"],
+            "limit": 2,
+        },
+    )
+
+    assert response.status_code == 200
+    assert [item["artworkId"] for item in response.json()["results"]] == ["public"]
+
+
 def test_similarity_search_validates_image_and_returns_advisory_notice() -> None:
     token = get_settings().discovery_internal_token
 
