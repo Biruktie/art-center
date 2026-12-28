@@ -1,3 +1,4 @@
+import math
 from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
@@ -125,6 +126,48 @@ class SimilaritySearchResponse(BaseModel):
         ),
         alias="advisoryNotice",
     )
+    results: list[ScoredArtwork]
+
+    model_config = {"populate_by_name": True}
+
+
+class SimilarArtworkCandidate(BaseModel):
+    artwork_id: str = Field(..., alias="artworkId", min_length=1, max_length=128)
+    is_visible: bool = Field(..., alias="isVisible")
+    is_eligible: bool = Field(..., alias="isEligible")
+    visual_features: list[float] = Field(..., alias="visualFeatures", min_length=24, max_length=24)
+
+    model_config = {"populate_by_name": True}
+
+    @field_validator("artwork_id")
+    @classmethod
+    def validate_artwork_id(cls, value: str) -> str:
+        trimmed = value.strip()
+        if not trimmed:
+            raise ValueError("Candidate artworkId must not be blank.")
+        return trimmed
+
+    @field_validator("visual_features")
+    @classmethod
+    def validate_visual_features(cls, value: list[float]) -> list[float]:
+        if any(not math.isfinite(feature) or not 0.0 <= feature <= 1.0 for feature in value):
+            raise ValueError(
+                "Candidate visualFeatures must be finite normalized values from 0 to 1."
+            )
+        return value
+
+
+class SimilarByImageResponse(BaseModel):
+    advisory_notice: str = Field(
+        default=(
+            "Visual similarity is provided for discovery only and is not proof of "
+            "authenticity, ownership, copyright, or provenance."
+        ),
+        alias="advisoryNotice",
+    )
+    status: Literal["ok", "unavailable"] = "ok"
+    error: str | None = None
+    message: str | None = None
     results: list[ScoredArtwork]
 
     model_config = {"populate_by_name": True}
