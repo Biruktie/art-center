@@ -1,3 +1,4 @@
+import json
 from io import BytesIO
 
 from fastapi.testclient import TestClient
@@ -132,6 +133,115 @@ def test_similarity_ranks_matching_histogram_highest() -> None:
     assert len(matches) == 2
     assert matches[0].artwork_id == "aw-gold"
     assert matches[0].score > matches[1].score
+
+
+def test_similar_by_image_ranks_visible_eligible_candidates_with_disclaimer() -> None:
+    token = get_settings().discovery_internal_token
+    reference = _sample_png_bytes((212, 175, 55))
+    gold_features = extract_color_histogram(reference).tolist()
+    blue_features = extract_color_histogram(_sample_png_bytes((20, 40, 200))).tolist()
+    candidate_data = [
+        {
+            "artworkId": "gold",
+            "isVisible": True,
+            "isEligible": True,
+            "visualFeatures": gold_features,
+        },
+        {
+            "artworkId": "blue",
+            "isVisible": True,
+            "isEligible": True,
+            "visualFeatures": blue_features,
+        },
+        {
+            "artworkId": "hidden",
+            "isVisible": False,
+            "isEligible": True,
+            "visualFeatures": gold_features,
+        },
+        {
+            "artworkId": "ineligible",
+            "isVisible": True,
+            "isEligible": False,
+            "visualFeatures": gold_features,
+        },
+    ]
+
+    response = client.post(
+        "/v1/recommendations/similar-by-image",
+        headers={"X-Internal-Token": token},
+        files={"file": ("reference.png", BytesIO(reference), "image/png")},
+        data={"candidates": json.dumps(candidate_data)},
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["status"] == "ok"
+    assert [item["artworkId"] for item in body["results"]] == ["gold", "blue"]
+    assert all(
+        term in body["advisoryNotice"]
+        for term in ("authenticity", "ownership", "copyright", "provenance")
+    )
+
+
+def test_similar_by_image_rejects_unsupported_and_corrupt_reference() -> None:
+    token = get_settings().discovery_internal_token
+    candidates = {"candidates": "[]"}
+
+    unsupported = client.post(
+        "/v1/recommendations/similar-by-image",
+        headers={"X-Internal-Token": token},
+        files={"file": ("notes.gif", BytesIO(b"image"), "image/gif")},
+        data=candidates,
+    )
+    corrupt = client.post(
+        "/v1/recommendations/similar-by-image",
+        headers={"X-Internal-Token": token},
+        files={"file": ("bad.png", BytesIO(b"not-an-image"), "image/png")},
+        data=candidates,
+    )
+
+    assert unsupported.status_code == 400
+    assert unsupported.json()["detail"]["code"] == "INVALID_REFERENCE_IMAGE"
+    assert corrupt.status_code == 400
+    assert corrupt.json()["detail"]["code"] == "INVALID_REFERENCE_IMAGE"
+
+
+def test_similar_by_image_rejects_oversize_reference(monkeypatch) -> None:
+    token = get_settings().discovery_internal_token
+    monkeypatch.setattr(get_settings(), "max_image_bytes", 16)
+    response = client.post(
+        "/v1/recommendations/similar-by-image",
+        headers={"X-Internal-Token": token},
+        files={"file": ("reference.png", BytesIO(_sample_png_bytes()), "image/png")},
+        data={"candidates": "[]"},
+    )
+
+    assert response.status_code == 413
+    assert response.json()["detail"]["code"] == "REFERENCE_IMAGE_TOO_LARGE"
+
+
+def test_similar_by_image_returns_safe_fallback_on_scoring_failure(monkeypatch) -> None:
+    from app.api import routes
+
+    def fail_scoring(*args, **kwargs):
+        raise RuntimeError("model unavailable")
+
+    monkeypatch.setattr(routes, "rank_similar_candidates", fail_scoring)
+    token = get_settings().discovery_internal_token
+    response = client.post(
+        "/v1/recommendations/similar-by-image",
+        headers={"X-Internal-Token": token},
+        files={"file": ("reference.png", BytesIO(_sample_png_bytes()), "image/png")},
+        data={"candidates": "[]"},
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["status"] == "unavailable"
+    assert body["error"] == "SIMILARITY_UNAVAILABLE"
+    assert body["results"] == []
+    assert "provenance" in body["advisoryNotice"]
 
 
 def test_prod_env_rejects_dev_default_token(monkeypatch) -> None:
