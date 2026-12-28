@@ -50,6 +50,129 @@ paths:
           description: Missing or invalid X-Internal-Token
         "422":
           description: Request validation error
+  /v1/discovery/trending:
+    post:
+      summary: Calculate recent trending momentum from engagement events (FR-DSC-007)
+      security:
+        - InternalToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EngagementScoringRequest"
+      responses:
+        "200":
+          description: Discoverable ranked trending artwork; partial or unavailable status on degraded input
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TrendingResponse"
+        "401":
+          description: Missing or invalid X-Internal-Token
+        "422":
+          description: Request validation error
+  /v1/discovery/popular:
+    post:
+      summary: Calculate longer-term popularity from engagement events (FR-DSC-007)
+      security:
+        - InternalToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EngagementScoringRequest"
+      responses:
+        "200":
+          description: Discoverable ranked popular artwork; partial or unavailable status on degraded input
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TrendingResponse"
+        "401":
+          description: Missing or invalid X-Internal-Token
+        "422":
+          description: Request validation error
+  /v1/recommendations/personalized:
+    post:
+      summary: Rank public artworks using optional editorial and personalized signals (FR-DSC-004, deferred)
+      description: >
+        Optional post-MVP endpoint. Missing signals are reweighted independently.
+        Non-public candidates are excluded. A non-empty searchSort preserves candidate
+        order and bypasses recommendation reordering. This endpoint is not an MVP dependency.
+      security:
+        - InternalToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PersonalizedRecommendationRequest"
+      responses:
+        "200":
+          description: Ranked eligible artwork IDs with relevance scores
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RecommendationResponse"
+        "401":
+          description: Missing or invalid X-Internal-Token
+        "422":
+          description: Request validation error
+  /v1/recommendations/similar-by-image:
+    post:
+      summary: Find eligible visually similar artworks from a reference image (FR-DSC-006, deferred)
+      description: >
+        Optional post-MVP endpoint. The ART-12 caller supplies the candidates'
+        authoritative caller visibility and eligibility flags and their 24-value
+        RGB histogram features. Results are discovery-only and do not establish
+        authenticity, ownership, copyright, or provenance. Scoring failures return
+        an empty result with status unavailable; this endpoint is not an MVP dependency.
+      security:
+        - InternalToken: []
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 8
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file, candidates]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: Matching JPEG, PNG, or WebP image, no larger than 10 MB.
+                candidates:
+                  type: string
+                  description: JSON array of SimilarArtworkCandidate values, at most 500.
+            encoding:
+              candidates:
+                contentType: application/json
+      responses:
+        "200":
+          description: Ranked eligible results or a safe unavailable response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SimilarByImageResponse"
+        "400":
+          description: Empty, unsupported, or corrupted reference image
+        "401":
+          description: Missing or invalid X-Internal-Token
+        "413":
+          description: Uploaded image exceeds maximum allowed size
+        "422":
+          description: Invalid candidate metadata or request parameters
   /v1/similarity/search:
     post:
       summary: Find visually similar public artworks from a reference image (ART-106)
@@ -133,6 +256,188 @@ components:
           minimum: 1
           maximum: 100
           default: 12
+    PersonalizedArtworkCandidate:
+      type: object
+      required: [artworkId, isPublic]
+      properties:
+        artworkId:
+          type: string
+          maxLength: 128
+        isPublic:
+          type: boolean
+          description: Must be true for the candidate to be eligible for recommendations.
+        category:
+          type: string
+          nullable: true
+        medium:
+          type: string
+          nullable: true
+        tags:
+          type: array
+          items:
+            type: string
+        editorialRank:
+          type: integer
+          minimum: 1
+          nullable: true
+    RecommendationPreferences:
+      type: object
+      properties:
+        categories:
+          type: array
+          items:
+            type: string
+        mediums:
+          type: array
+          items:
+            type: string
+        tags:
+          type: array
+          items:
+            type: string
+    RecommendationBehaviorSignal:
+      type: object
+      required: [artworkId, action]
+      properties:
+        artworkId:
+          type: string
+          maxLength: 128
+        action:
+          type: string
+          enum: [view, like, save, dismiss]
+        category:
+          type: string
+          nullable: true
+        medium:
+          type: string
+          nullable: true
+        tags:
+          type: array
+          items:
+            type: string
+    PersonalizedRecommendationRequest:
+      type: object
+      properties:
+        candidates:
+          type: array
+          maxItems: 500
+          items:
+            $ref: "#/components/schemas/PersonalizedArtworkCandidate"
+        editorialArtworkIds:
+          type: array
+          maxItems: 500
+          items:
+            type: string
+        preferences:
+          $ref: "#/components/schemas/RecommendationPreferences"
+        behaviorSignals:
+          type: array
+          maxItems: 1000
+          items:
+            $ref: "#/components/schemas/RecommendationBehaviorSignal"
+        searchSort:
+          type: string
+          maxLength: 50
+          description: Non-empty only when preserving an explicit search sort.
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 12
+    EngagementCandidate:
+      type: object
+      required: [artworkId]
+      properties:
+        artworkId:
+          type: string
+          maxLength: 128
+        isDiscoverable:
+          type: boolean
+          default: true
+        isVisible:
+          type: boolean
+          nullable: true
+        isEligible:
+          type: boolean
+          nullable: true
+        isPublic:
+          type: boolean
+          nullable: true
+    EngagementEvent:
+      type: object
+      required: [artworkId]
+      properties:
+        artworkId:
+          type: string
+          maxLength: 128
+        action:
+          type: string
+          enum: [view, favorite, like, save, bookmark, follow, inquiry, exhibition_interest, exhibition-interest, exhibitionInterest]
+        eventType:
+          type: string
+          description: Alternative to action.
+        eventId:
+          type: string
+          maxLength: 128
+          description: Exact event identifier used for deduplication.
+        userId:
+          type: string
+          maxLength: 128
+        occurredAt:
+          type: string
+          format: date-time
+          nullable: true
+        isBot:
+          type: boolean
+          default: false
+    DiscoveryConfigOverrides:
+      type: object
+      properties:
+        trendingWindowHours:
+          type: number
+          minimum: 1
+          default: 168
+        popularityWindowDays:
+          type: number
+          minimum: 0
+          default: 30
+        trendingHalfLifeHours:
+          type: number
+          minimum: 1
+          default: 48
+        maxEventsPerActorEntity:
+          type: integer
+          minimum: 1
+          default: 3
+    EngagementScoringRequest:
+      type: object
+      properties:
+        candidates:
+          type: array
+          maxItems: 500
+          items:
+            $ref: "#/components/schemas/EngagementCandidate"
+        events:
+          type: array
+          maxItems: 10000
+          items:
+            $ref: "#/components/schemas/EngagementEvent"
+        signals:
+          type: array
+          maxItems: 10000
+          items:
+            $ref: "#/components/schemas/EngagementEvent"
+        asOf:
+          type: string
+          format: date-time
+          nullable: true
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 20
+        config:
+          $ref: "#/components/schemas/DiscoveryConfigOverrides"
     ScoredArtwork:
       type: object
       required: [artworkId, score]
@@ -150,12 +455,66 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/ScoredArtwork"
+    TrendingResponse:
+      type: object
+      required: [status, results]
+      properties:
+        status:
+          type: string
+          enum: [ok, partial, unavailable]
+        results:
+          type: array
+          items:
+            $ref: "#/components/schemas/ScoredArtwork"
     SimilaritySearchResponse:
       type: object
       required: [advisoryNotice, results]
       properties:
         advisoryNotice:
           type: string
+        results:
+          type: array
+          items:
+            $ref: "#/components/schemas/ScoredArtwork"
+    SimilarArtworkCandidate:
+      type: object
+      required: [artworkId, isVisible, isEligible, visualFeatures]
+      properties:
+        artworkId:
+          type: string
+          minLength: 1
+          maxLength: 128
+        isVisible:
+          type: boolean
+          description: Must reflect whether the caller may view this artwork.
+        isEligible:
+          type: boolean
+          description: Must be true for the artwork to be considered for similarity results.
+        visualFeatures:
+          type: array
+          minItems: 24
+          maxItems: 24
+          description: Normalized RGB histogram feature vector (8 bins per channel).
+          items:
+            type: number
+            format: float
+    SimilarByImageResponse:
+      type: object
+      required: [advisoryNotice, status, results]
+      properties:
+        advisoryNotice:
+          type: string
+          example: Visual similarity is provided for discovery only and is not proof of authenticity, ownership, copyright, or provenance.
+        status:
+          type: string
+          enum: [ok, unavailable]
+        error:
+          type: string
+          nullable: true
+          example: SIMILARITY_UNAVAILABLE
+        message:
+          type: string
+          nullable: true
         results:
           type: array
           items:
