@@ -7,10 +7,12 @@ import com.artcenter.auction.api.UpdateAuctionPricingRequest;
 import com.artcenter.auction.domain.Auction;
 import com.artcenter.auction.domain.AuctionStatus;
 import com.artcenter.auction.infrastructure.AuctionRepository;
+import com.artcenter.common.exception.DomainException;
 import com.artcenter.artwork.domain.Artwork;
 import com.artcenter.artwork.domain.LifecycleState;
 import com.artcenter.artwork.domain.Visibility;
 import com.artcenter.artwork.infrastructure.ArtworkRepository;
+import com.artcenter.artwork.application.ArtworkStatusService;
 import com.artcenter.identity.application.AuthenticatedUserSummary;
 import com.artcenter.identity.application.CurrentUserPort;
 
@@ -24,6 +26,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -45,6 +48,9 @@ class AuctionServiceTest {
 
     @Mock
     private AuctionPricingValidator pricingValidator;
+
+    @Mock
+    private ArtworkStatusService artworkStatusService;
 
     @InjectMocks
     private AuctionService auctionService;
@@ -91,7 +97,7 @@ class AuctionServiceTest {
         when(artwork.getCommercialStatus())
                 .thenReturn("Available");
 
-        when(artworkRepository.findByIdAndArtistId(
+        when(artworkRepository.findByIdAndArtistIdForUpdate(
                 artworkId, artistId
         )).thenReturn(Optional.of(artwork));
     }
@@ -166,7 +172,7 @@ class AuctionServiceTest {
 
         givenEligibleArtist();
 
-        when(artworkRepository.findByIdAndArtistId(
+        when(artworkRepository.findByIdAndArtistIdForUpdate(
                 artworkId, artistId
         )).thenReturn(Optional.empty());
 
@@ -181,7 +187,7 @@ class AuctionServiceTest {
 
         givenEligibleArtist();
 
-        when(artworkRepository.findByIdAndArtistId(
+        when(artworkRepository.findByIdAndArtistIdForUpdate(
                 artworkId, artistId
         )).thenReturn(Optional.of(artwork));
 
@@ -193,6 +199,30 @@ class AuctionServiceTest {
 
         verify(auctionRepository, never()).save(any());
     }
+
+    @Test
+    void createAuction_shouldRejectModerationRestrictedArtwork() {
+
+        givenEligibleArtist();
+
+        when(artworkRepository.findByIdAndArtistIdForUpdate(
+                artworkId, artistId
+        )).thenReturn(Optional.of(artwork));
+
+        when(artwork.getLifecycleState())
+                .thenReturn(LifecycleState.PUBLISHED);
+
+        when(artwork.isModerationRestricted())
+                .thenReturn(true);
+
+        assertThatThrownBy(() -> auctionService.createAuction(request))
+                .isInstanceOf(DomainException.class)
+                .hasMessageContaining("restricted by moderation");
+
+        verify(auctionRepository, never()).save(any());
+        verify(pricingValidator, never())
+                .validate(any(), any(), any(), any());
+        }
 
     @Test
     void createAuction_shouldRejectArtworkAlreadyInAuction() {
@@ -215,7 +245,7 @@ class AuctionServiceTest {
 
         givenEligibleArtist();
 
-        when(artworkRepository.findByIdAndArtistId(
+        when(artworkRepository.findByIdAndArtistIdForUpdate(
                 artworkId, artistId
         )).thenReturn(Optional.of(artwork));
 
@@ -493,5 +523,24 @@ class AuctionServiceTest {
         verify(auctionRepository, never()).save(any());
     }
 
+    @Test
+    void listPublicAuctionsAndDetailRedactReservePriceForAnonymousCaller() {
+        Auction active = createPendingAuction();
+        active.approve();
+        active.activate();
+        when(currentUserPort.findCurrentUser()).thenReturn(Optional.empty());
+        when(auctionRepository.findByStatusInOrderByStartsAtAsc(
+                List.of(AuctionStatus.SCHEDULED, AuctionStatus.ACTIVE, AuctionStatus.CLOSED)
+        )).thenReturn(List.of(active));
+        when(auctionRepository.findById(active.getId())).thenReturn(Optional.of(active));
+
+        var list = auctionService.listPublicAuctions(null);
+        assertThat(list).hasSize(1);
+        assertThat(list.get(0).reservePrice()).isNull();
+
+        var detail = auctionService.getAuctionById(active.getId());
+        assertThat(detail.reservePrice()).isNull();
+        assertThat(detail.startingPrice()).isEqualByComparingTo("100.00");
+    }
 
 }

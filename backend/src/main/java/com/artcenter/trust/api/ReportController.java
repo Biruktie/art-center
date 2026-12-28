@@ -14,7 +14,7 @@ import java.util.List;
 import java.util.UUID;
 
 @RestController
-@RequestMapping("/api/reports")
+@RequestMapping({"/api/reports", "/api/v1/reports"})
 public class ReportController {
 
     private final ReportService reportService;
@@ -101,16 +101,20 @@ public class ReportController {
 
     @PatchMapping("/moderation/{reportId}/resolve")
     @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<ModeratorReportResponse> resolveReport(
-            @PathVariable UUID reportId,
-            @Valid @RequestBody ModerateReportRequest request
-    ) {
+        public ResponseEntity<ModeratorReportResponse> resolveReport(
+                @PathVariable UUID reportId,
+                @Valid @RequestBody ResolveReportRequest request
+        ) {
         return ResponseEntity.ok(
                 ModeratorReportResponse.from(
-                        reportService.resolveReport(reportId, request.reason())
+                        reportService.resolveReport(
+                                reportId,
+                                request.action(),
+                                request.reason()
+                        )
                 )
         );
-    }
+        }
 
     @PatchMapping("/moderation/{reportId}/dismiss")
     @PreAuthorize("hasRole('ADMIN')")

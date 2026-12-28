@@ -123,6 +123,89 @@ export interface CuratorInvitationResponse {
 
 export type LifecycleState = "DRAFT" | "PUBLISHED" | "ARCHIVED";
 export type Visibility = "PUBLIC" | "UNLISTED" | "PRIVATE";
+export type SaleAvailabilityStatus = "AVAILABLE" | "RESERVED" | "SOLD";
+
+export interface ArtistArtwork {
+  id: string;
+  title: string;
+  imageUrl: string;
+  medium: string;
+  dimensions: string;
+  year: number;
+  description?: string | null;
+  creationDate?: string | null;
+  tags: string[];
+  lifecycleState: LifecycleState;
+  visibility: Visibility;
+  saleAvailabilityStatus: "Available" | "Reserved" | "Sold" | "In auction" | "Exhibited";
+  auctionParticipationStatus: string;
+  authenticityDeclaration?: string | null;
+  authenticityEvidenceUrl?: string | null;
+}
+
+export interface UpdateArtworkMetadataRequest {
+  title: string;
+  description?: string | null;
+  tags: string[];
+  medium: string;
+  dimensions: string;
+  creationDate?: string | null;
+}
+
+export type ArtworkSubmissionType = "AUCTION" | "CURATED_EXHIBITION";
+export type ArtworkReviewStatus = "PENDING" | "APPROVED" | "REJECTED";
+
+export interface ArtworkSubmission {
+  id: string;
+  artworkId: string;
+  ownerId: string;
+  type: ArtworkSubmissionType;
+  targetReference: string;
+  details: string;
+  status: ArtworkReviewStatus;
+  reviewerId?: string | null;
+  decisionNote?: string | null;
+  createdAt: string;
+  decidedAt?: string | null;
+}
+
+export type SensitiveArtworkChangeType = "PRIMARY_IMAGE" | "OWNERSHIP" | "PROVENANCE" | "AUTHENTICITY";
+
+export interface SensitiveArtworkChange {
+  id: string;
+  artworkId: string;
+  ownerId: string;
+  changeType: SensitiveArtworkChangeType;
+  requestedValue: string;
+  evidenceReference: string;
+  status: ArtworkReviewStatus;
+  reviewerId?: string | null;
+  decisionNote?: string | null;
+  createdAt: string;
+  decidedAt?: string | null;
+}
+
+export interface SensitiveArtworkChangeRequest {
+  changeType: SensitiveArtworkChangeType;
+  requestedValue: string;
+  evidenceReference: string;
+}
+
+export interface UpdateSaleAvailabilityRequest {
+  status: SaleAvailabilityStatus;
+  reason?: string;
+}
+
+export interface ArtworkStatusHistoryEntry {
+  id: string;
+  artworkId: string;
+  dimension: string;
+  previousValue?: string | null;
+  newValue: string;
+  actorId: string;
+  reason?: string | null;
+  createdAt: string;
+}
 
 export interface ArtworkDraftDetail extends ArtworkSummary {
   category?: string | null;
@@ -322,4 +405,240 @@ export interface ForgotPasswordRequest {
 export interface ResetPasswordRequest {
   token: string;
   newPassword: string;
+}
+
+export type DiscoverySearchContentType = "ARTWORK" | "ARTIST" | "INSTITUTION";
+
+export type DiscoverySearchSort =
+  | "RELEVANCE"
+  | "NEWEST"
+  | "OLDEST"
+  | "PRICE_ASC"
+  | "PRICE_DESC"
+  | "CATEGORY_ASC";
+
+export interface DiscoverySearchItem {
+  contentType: DiscoverySearchContentType;
+  id: string;
+  title: string;
+  subtitle?: string | null;
+  snippet?: string | null;
+  imageUrl?: string | null;
+  location?: string | null;
+  medium?: string | null;
+  category?: string | null;
+  priceEtb?: number | null;
+  institutionType?: string | null;
+  verificationStatus?: string | null;
+  updatedAt?: string | null;
+}
+
+export interface DiscoverySearchPageResponse {
+  items: DiscoverySearchItem[];
+  page: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+}
+
+export interface PublicArtworkDetail extends ArtistArtwork {
+  artistId: string;
+  artistName: string;
+  priceEtb: number;
+  status: "Available" | "Reserved" | "Sold" | "In auction" | "Exhibited";
+  category?: string | null;
+  authenticityConfirmed: boolean;
+  authenticityDeclarationSource?: string | null;
+  portfolioVisibility?: string | null;
+  createdAt?: string | null;
+  updatedAt?: string | null;
+}
+
+export interface ArtworkInquiryRequest {
+  artistId: string;
+  artworkId?: string | null;
+  message: string;
+}
+
+export interface CreateCommissionRequest {
+  artistId: string;
+  brief: string;
+  budgetEtb: number;
+  targetDate?: string;
+}
+
+export type CommissionStatus =
+  | "REQUESTED"
+  | "PROPOSED"
+  | "AGREED"
+  | "IN_PROGRESS"
+  | "CANCELLATION_REQUESTED"
+  | "AWAITING_BUYER_CONFIRMATION"
+  | "COMPLETED"
+  | "CANCELLED";
+
+export interface CommissionResponse {
+  id: string;
+  buyerId: string;
+  artistId: string;
+  brief: string;
+  budgetEtb: number;
+  targetDate?: string | null;
+  status: CommissionStatus;
+  proposedPriceEtb?: number | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ReserveArtworkRequest {
+  buyerId: string;
+  reason: string;
+}
+
+export interface ArtworkReservationResponse {
+  id: string;
+  artworkId: string;
+  buyerId: string;
+  actorId: string;
+  reason: string;
+  status: string;
+  createdAt: string;
+  releasedAt?: string | null;
+  releaseReason?: string | null;
+}
+
+export type AuctionStatus =
+  | "PENDING_REVIEW"
+  | "APPROVED"
+  | "REJECTED"
+  | "SCHEDULED"
+  | "ACTIVE"
+  | "CLOSED"
+  | "CANCELLED";
+
+export type BidStatus = "ACTIVE" | "WITHDRAWN";
+
+export interface AuctionResponse {
+  id: string;
+  artworkId: string;
+  artistId: string;
+  startingPrice: number;
+  reservePrice?: number | null;
+  buyNowPrice?: number | null;
+  bidIncrement: number;
+  startsAt: string;
+  endsAt: string;
+  status: AuctionStatus;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PublicBidResponse {
+  id: string;
+  amount: number;
+  createdAt: string;
+  status: BidStatus;
+}
+
+export interface BidResponse {
+  id: string;
+  auctionId: string;
+  amount: number;
+  createdAt: string;
+  replayed: boolean;
+}
+
+export interface BuyNowResponse {
+  auctionId: string;
+  artworkId: string;
+  buyerId: string;
+  amount: number;
+  outcome: string;
+  closedAt: string;
+  replayed: boolean;
+}
+
+export interface ConversationSummary {
+  id: string;
+  participantIds: string[];
+  artworkId?: string | null;
+  lastMessagePreview?: string | null;
+  lastMessageAt?: string | null;
+}
+
+export interface MessageResponse {
+  id: string;
+  conversationId: string;
+  senderId: string;
+  content: string;
+  createdAt: string;
+}
+
+export interface BlockedUserResponse {
+  userId: string;
+  blockedAt: string;
+}
+
+export interface NotificationPreferenceItem {
+  category: NotificationCategory;
+  inAppEnabled: boolean;
+  emailEnabled: boolean;
+  essential: boolean;
+}
+
+export interface NotificationPreferencesResponse {
+  categories: NotificationPreferenceItem[];
+}
+
+export interface DiscoveryPreferencesResponse {
+  preferredCategories: string[];
+  preferredMediums: string[];
+}
+
+export type CommissionAction =
+  | "PROPOSE_TERMS"
+  | "ACCEPT"
+  | "UPDATE_PROGRESS"
+  | "REQUEST_CANCELLATION"
+  | "ACCEPT_CANCELLATION"
+  | "REJECT_CANCELLATION"
+  | "MARK_COMPLETED"
+  | "CONFIRM_COMPLETION";
+
+export interface CommissionHistoryItem {
+  id: string;
+  actorId: string;
+  eventType: string;
+  previousStatus?: string | null;
+  newStatus?: string | null;
+  note?: string | null;
+  createdAt: string;
+}
+
+export interface CommissionDetailResponse {
+  commission: CommissionResponse;
+  history: CommissionHistoryItem[];
+}
+
+export type ModerationAction =
+  | "NO_ACTION"
+  | "RESTRICT_ARTWORK"
+  | "HIDE_MESSAGE"
+  | "SUSPEND_ACCOUNT"
+  | "CANCEL_AUCTION";
+
+export interface ModeratorReportResponse {
+  id: string;
+  reporterId: string;
+  targetType: string;
+  targetId: string;
+  category: string;
+  explanation: string;
+  status: string;
+  createdAt: string;
+  updatedAt: string;
+  decisionModeratorId?: string | null;
+  decisionAction?: ModerationAction | null;
+  decisionReason?: string | null;
+  decidedAt?: string | null;
 }
