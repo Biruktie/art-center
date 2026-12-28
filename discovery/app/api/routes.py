@@ -6,15 +6,18 @@ from pydantic import TypeAdapter, ValidationError
 from app.core.config import get_settings
 from app.core.security import verify_internal_token
 from app.schemas.models import (
+    EngagementScoringRequest,
     PersonalizedRecommendationRequest,
     RecommendationRequest,
     RecommendationResponse,
     SimilarArtworkCandidate,
     SimilarByImageResponse,
     SimilaritySearchResponse,
+    TrendingResponse,
 )
 from app.services.image_recommender import rank_similar_candidates, validate_reference_image
 from app.services.personalized_recommender import rank_personalized_recommendations
+from app.services.popularity import rank_popular, rank_trending
 from app.services.recommender import rank_recommendations
 from app.services.similarity import search_similar_artworks
 
@@ -25,6 +28,48 @@ logger = logging.getLogger(__name__)
 @router.get("/health", tags=["Operations"])
 def health() -> dict[str, str]:
     return {"status": "UP", "service": "artcenter-discovery"}
+
+
+@router.post(
+    "/v1/discovery/trending",
+    response_model=TrendingResponse,
+    dependencies=[Depends(verify_internal_token)],
+    tags=["Discovery"],
+)
+def trending(payload: EngagementScoringRequest) -> TrendingResponse:
+    try:
+        results = rank_trending(payload)
+        status_value = "partial" if not payload.events and not payload.signals else "ok"
+        if not payload.candidates:
+            status_value = "ok"
+        return TrendingResponse(status=status_value, results=results)
+    except Exception as exc:
+        logger.error(
+            "Trending scoring failed; returning an empty fallback: exceptionType=%s",
+            type(exc).__name__,
+        )
+        return TrendingResponse(status="unavailable", results=[])
+
+
+@router.post(
+    "/v1/discovery/popular",
+    response_model=TrendingResponse,
+    dependencies=[Depends(verify_internal_token)],
+    tags=["Discovery"],
+)
+def popular(payload: EngagementScoringRequest) -> TrendingResponse:
+    try:
+        results = rank_popular(payload)
+        status_value = "partial" if not payload.events and not payload.signals else "ok"
+        if not payload.candidates:
+            status_value = "ok"
+        return TrendingResponse(status=status_value, results=results)
+    except Exception as exc:
+        logger.error(
+            "Popularity scoring failed; returning an empty fallback: exceptionType=%s",
+            type(exc).__name__,
+        )
+        return TrendingResponse(status="unavailable", results=[])
 
 
 @router.post(

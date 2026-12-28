@@ -50,3 +50,35 @@ provenance.
 
 The existing `/v1/similarity/search`, search, and recommendation contracts and
 behavior are unchanged.
+
+## Trending and popularity (FR-DSC-007)
+
+Trending and popularity are scored only inside this Python discovery component.
+The internal caller sends candidate artwork discoverability flags and engagement
+events through `POST /v1/discovery/trending` or `POST /v1/discovery/popular`.
+Events may use `events` or `signals` and support `view`, `favorite`, `save`,
+`follow`, `inquiry`, and `exhibition_interest`. `artworkId`, `eventType` (or
+`action`), `occurredAt`, `eventId`, `userId`, and `isBot` are optional where
+documented below.
+
+- **Trending window:** 168 hours (7 days), with a 48-hour half-life. The score
+  for an event is `signalWeight * 0.5^(eventAgeHours / 48)`.
+- **Popularity window:** 30 days. Popularity uses cumulative, non-decaying
+  event weights for the 30-day window. Set `popularityWindowDays` to `0` to
+  use an all-time cumulative window.
+- **Signal weights:** view `1`, favorite `3`, save `4`, follow `5`,
+  inquiry `6`, exhibition-interest `7`.
+
+Duplicate event IDs are discarded. Repeated events for the same actor, artwork,
+and action are capped at 3 per window (configurable with
+`DISCOVERY_MAX_EVENTS_PER_ACTOR_ENTITY` or the request's
+`maxEventsPerActorEntity`). Events marked `isBot` receive a `0.1` weight.
+Unique actors add a small logarithmic diversity bonus. Missing timestamps use
+the scoring `asOf` time; future or out-of-window events are ignored.
+
+Candidate artwork is discoverable only when `isDiscoverable` is true and all
+supplied `isVisible`, `isEligible`, and `isPublic` flags are true. Hidden,
+private, and ineligible candidates are removed before scoring. Empty or partial
+event streams return partial or empty safe results; scoring exceptions return
+`status: "unavailable"` instead of affecting existing search or recommendation
+behavior.

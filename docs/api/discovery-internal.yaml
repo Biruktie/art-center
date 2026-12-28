@@ -50,6 +50,50 @@ paths:
           description: Missing or invalid X-Internal-Token
         "422":
           description: Request validation error
+  /v1/discovery/trending:
+    post:
+      summary: Calculate recent trending momentum from engagement events (FR-DSC-007)
+      security:
+        - InternalToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EngagementScoringRequest"
+      responses:
+        "200":
+          description: Discoverable ranked trending artwork; partial or unavailable status on degraded input
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TrendingResponse"
+        "401":
+          description: Missing or invalid X-Internal-Token
+        "422":
+          description: Request validation error
+  /v1/discovery/popular:
+    post:
+      summary: Calculate longer-term popularity from engagement events (FR-DSC-007)
+      security:
+        - InternalToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EngagementScoringRequest"
+      responses:
+        "200":
+          description: Discoverable ranked popular artwork; partial or unavailable status on degraded input
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TrendingResponse"
+        "401":
+          description: Missing or invalid X-Internal-Token
+        "422":
+          description: Request validation error
   /v1/recommendations/personalized:
     post:
       summary: Rank public artworks using optional editorial and personalized signals (FR-DSC-004, deferred)
@@ -300,6 +344,100 @@ components:
           minimum: 1
           maximum: 100
           default: 12
+    EngagementCandidate:
+      type: object
+      required: [artworkId]
+      properties:
+        artworkId:
+          type: string
+          maxLength: 128
+        isDiscoverable:
+          type: boolean
+          default: true
+        isVisible:
+          type: boolean
+          nullable: true
+        isEligible:
+          type: boolean
+          nullable: true
+        isPublic:
+          type: boolean
+          nullable: true
+    EngagementEvent:
+      type: object
+      required: [artworkId]
+      properties:
+        artworkId:
+          type: string
+          maxLength: 128
+        action:
+          type: string
+          enum: [view, favorite, like, save, bookmark, follow, inquiry, exhibition_interest, exhibition-interest, exhibitionInterest]
+        eventType:
+          type: string
+          description: Alternative to action.
+        eventId:
+          type: string
+          maxLength: 128
+          description: Exact event identifier used for deduplication.
+        userId:
+          type: string
+          maxLength: 128
+        occurredAt:
+          type: string
+          format: date-time
+          nullable: true
+        isBot:
+          type: boolean
+          default: false
+    DiscoveryConfigOverrides:
+      type: object
+      properties:
+        trendingWindowHours:
+          type: number
+          minimum: 1
+          default: 168
+        popularityWindowDays:
+          type: number
+          minimum: 0
+          default: 30
+        trendingHalfLifeHours:
+          type: number
+          minimum: 1
+          default: 48
+        maxEventsPerActorEntity:
+          type: integer
+          minimum: 1
+          default: 3
+    EngagementScoringRequest:
+      type: object
+      properties:
+        candidates:
+          type: array
+          maxItems: 500
+          items:
+            $ref: "#/components/schemas/EngagementCandidate"
+        events:
+          type: array
+          maxItems: 10000
+          items:
+            $ref: "#/components/schemas/EngagementEvent"
+        signals:
+          type: array
+          maxItems: 10000
+          items:
+            $ref: "#/components/schemas/EngagementEvent"
+        asOf:
+          type: string
+          format: date-time
+          nullable: true
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 20
+        config:
+          $ref: "#/components/schemas/DiscoveryConfigOverrides"
     ScoredArtwork:
       type: object
       required: [artworkId, score]
@@ -313,6 +451,17 @@ components:
       type: object
       required: [results]
       properties:
+        results:
+          type: array
+          items:
+            $ref: "#/components/schemas/ScoredArtwork"
+    TrendingResponse:
+      type: object
+      required: [status, results]
+      properties:
+        status:
+          type: string
+          enum: [ok, partial, unavailable]
         results:
           type: array
           items:

@@ -1,4 +1,5 @@
 import math
+from datetime import datetime
 from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
@@ -171,3 +172,96 @@ class SimilarByImageResponse(BaseModel):
     results: list[ScoredArtwork]
 
     model_config = {"populate_by_name": True}
+
+
+class EngagementCandidate(BaseModel):
+    artwork_id: str = Field(..., alias="artworkId", min_length=1, max_length=128)
+    is_discoverable: bool = Field(default=True, alias="isDiscoverable")
+    discoverable: bool | None = None
+    is_visible: bool | None = Field(default=None, alias="isVisible")
+    is_eligible: bool | None = Field(default=None, alias="isEligible")
+    is_public: bool | None = Field(default=None, alias="isPublic")
+
+    model_config = {"populate_by_name": True}
+
+    @field_validator("artwork_id")
+    @classmethod
+    def validate_artwork_id(cls, value: str) -> str:
+        trimmed = value.strip()
+        if not trimmed:
+            raise ValueError("Engagement candidate artworkId must not be blank.")
+        return trimmed
+
+
+class EngagementEvent(BaseModel):
+    artwork_id: str = Field(..., alias="artworkId", min_length=1, max_length=128)
+    action: Literal[
+        "view",
+        "favorite",
+        "like",
+        "favourite",
+        "save",
+        "bookmark",
+        "follow",
+        "followed",
+        "inquiry",
+        "inquire",
+        "exhibition_interest",
+        "exhibition-interest",
+        "exhibitionInterest",
+    ] | None = None
+    event_type: str | None = Field(default=None, alias="eventType")
+    type: str | None = None
+    kind: str | None = None
+    event_id: str | None = Field(default=None, alias="eventId", max_length=128)
+    user_id: str | None = Field(default=None, alias="userId", max_length=128)
+    occurred_at: datetime | None = Field(default=None, alias="occurredAt")
+    timestamp: datetime | None = None
+    created_at: datetime | None = Field(default=None, alias="createdAt")
+    is_bot: bool = Field(default=False, alias="isBot")
+
+    model_config = {"populate_by_name": True}
+
+    @field_validator("artwork_id")
+    @classmethod
+    def validate_artwork_id(cls, value: str) -> str:
+        trimmed = value.strip()
+        if not trimmed:
+            raise ValueError("Engagement event artworkId must not be blank.")
+        return trimmed
+
+
+class EngagementRequest(BaseModel):
+    candidates: list[EngagementCandidate] = Field(default_factory=list, max_length=500)
+    events: list[EngagementEvent] = Field(default_factory=list, max_length=10000)
+    signals: list[EngagementEvent] = Field(default_factory=list, max_length=10000)
+    as_of: datetime | None = Field(default=None, alias="asOf")
+    limit: int = Field(default=20, ge=1, le=100)
+
+    model_config = {"populate_by_name": True}
+
+
+class DiscoveryConfigOverrides(BaseModel):
+    trending_window_hours: float | None = Field(default=None, alias="trendingWindowHours", ge=1)
+    popularity_window_days: float | None = Field(default=None, alias="popularityWindowDays", ge=0)
+    trending_half_life_hours: float | None = Field(
+        default=None,
+        alias="trendingHalfLifeHours",
+        ge=1,
+    )
+    max_events_per_actor_entity: int | None = Field(
+        default=None,
+        alias="maxEventsPerActorEntity",
+        ge=1,
+    )
+
+    model_config = {"populate_by_name": True}
+
+
+class EngagementScoringRequest(EngagementRequest):
+    config: DiscoveryConfigOverrides | None = None
+
+
+class TrendingResponse(BaseModel):
+    status: Literal["ok", "partial", "unavailable"] = "ok"
+    results: list[ScoredArtwork]

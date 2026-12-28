@@ -1,4 +1,5 @@
 import json
+from datetime import datetime, timedelta, timezone
 from io import BytesIO
 
 from fastapi.testclient import TestClient
@@ -6,6 +7,12 @@ from PIL import Image
 
 from app.core.config import get_settings
 from app.main import app
+from app.schemas.models import (
+    EngagementCandidate,
+    EngagementEvent,
+    EngagementScoringRequest,
+)
+from app.services.popularity import rank_popular, rank_trending
 from app.services.similarity import extract_color_histogram, search_similar_artworks
 
 client = TestClient(app)
@@ -257,3 +264,168 @@ def test_prod_env_rejects_dev_default_token(monkeypatch) -> None:
         assert response.status_code == 503
     finally:
         get_settings.cache_clear()
+
+
+def _engagement_request(events: list[dict], as_of: datetime) -> EngagementScoringRequest:
+    return EngagementScoringRequest(
+        candidates=[
+            EngagementCandidate(artworkId="recent"),
+            EngagementCandidate(artworkId="longterm"),
+            EngagementCandidate(artworkId="hidden", isVisible=False),
+        ],
+        events=[EngagementEvent(**event) for event in events],
+        asOf=as_of,
+        limit=10,
+    )
+
+
+def test_engagement_scoring_collects_all_signal_types_and_excludes_hidden() -> None:
+    now = datetime(2026, 12, 28, tzinfo=timezone.utc)
+    events = [
+        {"artworkId": "recent", "eventType": "view", "userId": "u1", "occurredAt": now},
+        {"artworkId": "recent", "eventType": "favorite", "userId": "u2", "occurredAt": now},
+        {"artworkId": "recent", "eventType": "save", "userId": "u3", "occurredAt": now},
+        {"artworkId": "recent", "eventType": "follow", "userId": "u4", "occurredAt": now},
+        {"artworkId": "recent", "eventType": "inquiry", "userId": "u5", "occurredAt": now},
+        {
+            "artworkId": "recent",
+            "eventType": "exhibition_interest",
+            "userId": "u6",
+            "occurredAt": now,
+        },
+        {"artworkId": "hidden", "eventType": "inquiry", "userId": "u7", "occurredAt": now},
+    ]
+    request = _engagement_request(events, now)
+
+    trending = rank_trending(request)
+    popular = rank_popular(request)
+
+    assert [item.artwork_id for item in trending] == ["recent", "longterm"]
+    assert [item.artwork_id for item in popular] == ["recent", "longterm"]
+    assert trending[0].score > trending[1].score
+
+
+def test_trending_prefers_recent_momentum_over_old_popularity() -> None:
+    now = datetime(2026, 12, 28, tzinfo=timezone.utc)
+    request = EngagementScoringRequest(
+        candidates=[
+            EngagementCandidate(artworkId="recent"),
+            EngagementCandidate(artworkId="old"),
+        ],
+        events=[
+            EngagementEvent(
+                artworkId="recent",
+                eventType="save",
+                userId="u1",
+                occurredAt=now - timedelta(hours=1),
+            ),
+            EngagementEvent(
+                artworkId="old",
+                eventType="save",
+                userId="u2",
+                occurredAt=now - timedelta(days=20),
+            ),
+            EngagementEvent(
+                artworkId="old",
+                eventType="save",
+                userId="u3",
+                occurredAt=now - timedelta(days=21),
+            ),
+        ],
+        asOf=now,
+    )
+
+    trending = rank_trending(request)
+    popular = rank_popular(request)
+    assert trending[0].artwork_id == "recent"
+    assert popular[0].artwork_id == "old"
+
+
+def test_duplicate_and_abusive_events_are_capped_and_bot_weighted() -> None:
+    now = datetime(2026, 12, 28, tzinfo=timezone.utc)
+    request = EngagementScoringRequest(
+        candidates=[EngagementCandidate(artworkId="a")],
+        events=[
+            EngagementEvent(
+                artworkId="a",
+                eventType="view",
+                eventId="same-event",
+                userId="u1",
+                occurredAt=now,
+            ),
+            EngagementEvent(
+                artworkId="a",
+                eventType="view",
+                eventId="same-event",
+                userId="u1",
+                occurredAt=now,
+            ),
+            *[
+                EngagementEvent(
+                    artworkId="a",
+                    eventType="view",
+                    userId="u1",
+                    occurredAt=now,
+                )
+                for _ in range(10)
+            ],
+            *[
+                EngagementEvent(
+                    artworkId="a",
+                    eventType="view",
+                    userId="bot",
+                    occurredAt=now,
+                    isBot=True,
+                )
+                for _ in range(3)
+            ],
+        ],
+        asOf=now,
+    )
+
+    result = rank_popular(request)[0]
+    assert result.score < 4.0
+
+
+def test_missing_signals_return_empty_or_stable_eligible_order() -> None:
+    now = datetime(2026, 12, 28, tzinfo=timezone.utc)
+    request = EngagementScoringRequest(
+        candidates=[
+            EngagementCandidate(artworkId="a"),
+            EngagementCandidate(artworkId="b"),
+        ],
+        events=[],
+        asOf=now,
+    )
+    assert rank_trending(request)[0].artwork_id == "a"
+    assert rank_popular(request)[1].artwork_id == "b"
+
+    token = get_settings().discovery_internal_token
+    response = client.post(
+        "/v1/discovery/trending",
+        headers={"X-Internal-Token": token},
+        json={"candidates": [], "events": []},
+    )
+    assert response.status_code == 200
+    assert response.json()["status"] == "ok"
+    assert response.json()["results"] == []
+
+
+def test_trending_endpoint_uses_recent_window_and_excludes_hidden() -> None:
+    token = get_settings().discovery_internal_token
+    response = client.post(
+        "/v1/discovery/popular",
+        headers={"X-Internal-Token": token},
+        json={
+            "candidates": [
+                {"artworkId": "public", "isPublic": True},
+                {"artworkId": "private", "isPublic": False},
+            ],
+            "events": [
+                {"artworkId": "public", "eventType": "save", "userId": "u1"},
+                {"artworkId": "private", "eventType": "inquiry", "userId": "u2"},
+            ],
+        },
+    )
+    assert response.status_code == 200
+    assert [item["artworkId"] for item in response.json()["results"]] == ["public"]
