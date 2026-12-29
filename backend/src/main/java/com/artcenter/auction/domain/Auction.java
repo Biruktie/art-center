@@ -77,6 +77,14 @@ public class Auction {
     private String cancellationReason;
 
     @Enumerated(EnumType.STRING)
+    @Column(name = "moderation_status_before_cancellation", length = 32)
+    private AuctionStatus moderationStatusBeforeCancellation;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "moderation_artwork_status_before_cancellation", length = 32)
+    private com.artcenter.artwork.domain.AuctionParticipationStatus moderationArtworkStatusBeforeCancellation;
+
+    @Enumerated(EnumType.STRING)
     @Column(name = "paused_from_status", length = 32)
     private AuctionStatus pausedFromStatus;
 
@@ -267,6 +275,36 @@ public class Auction {
 
     public void cancelForModeration() {
         cancel("Cancelled following moderation review.", null, Instant.now());
+    }
+
+    public AuctionStatus cancelForModeration(
+            String reason,
+            Instant cancelledAt,
+            com.artcenter.artwork.domain.AuctionParticipationStatus previousArtworkStatus
+    ) {
+        AuctionStatus previousStatus = status;
+        cancel(reason, null, cancelledAt);
+        moderationStatusBeforeCancellation = previousStatus;
+        moderationArtworkStatusBeforeCancellation = previousArtworkStatus;
+        return previousStatus;
+    }
+
+    public AuctionStatus restoreAfterModerationAppeal() {
+        if (status != AuctionStatus.CANCELLED || cancelledBy != null
+            || moderationStatusBeforeCancellation == null
+            || moderationArtworkStatusBeforeCancellation == null) {
+            throw new IllegalStateException("Auction has no restorable moderation cancellation.");
+        }
+        status = moderationStatusBeforeCancellation;
+        moderationStatusBeforeCancellation = null;
+        moderationArtworkStatusBeforeCancellation = null;
+        cancelledAt = null;
+        cancellationReason = null;
+        return status;
+    }
+
+    public com.artcenter.artwork.domain.AuctionParticipationStatus getModerationArtworkStatusBeforeCancellation() {
+        return moderationArtworkStatusBeforeCancellation;
     }
 
     public void cancel(String reason, UUID actorId, Instant cancelledAt) {
