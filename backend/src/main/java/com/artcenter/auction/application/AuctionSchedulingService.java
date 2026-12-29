@@ -103,6 +103,8 @@ public class AuctionSchedulingService {
                 }
             }
 
+            auctionOutcomeService.processDeadlines(now);
+
             long durationMs =
                     (System.nanoTime() - startTime) / 1_000_000;
 
