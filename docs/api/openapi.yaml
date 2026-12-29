@@ -665,6 +665,18 @@ paths:
           $ref: "#/components/responses/NotFound"
 
   /onboarding/artist/reinstatement:
+    get:
+      summary: Get the caller's latest artist reinstatement request (ART-32)
+      tags: [Onboarding]
+      security:
+        - CookieAuth: []
+      responses:
+        "200":
+          description: Latest reinstatement request
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
     post:
       summary: Submit reinstatement request after artist suspension (ART-32)
       tags: [Onboarding]
@@ -3067,6 +3079,86 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+
+  /admin/roles/{userId}/history:
+    get:
+      summary: Retrieve professional role authorization transition history (ART-31)
+      x-required-roles: [ADMIN]
+      tags: [Admin]
+      security:
+        - CookieAuth: []
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: roleType
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [ARTIST, CURATOR, INSTITUTION_REP]
+      responses:
+        "200":
+          description: Role authorization history entries
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /admin/reinstatements:
+    get:
+      summary: List artist reinstatement requests for admin review (ART-32)
+      x-required-roles: [ADMIN]
+      tags: [Admin]
+      security:
+        - CookieAuth: []
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [ALL, PENDING, APPROVED, REJECTED]
+            default: PENDING
+      responses:
+        "200":
+          description: Paginated reinstatement requests
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /admin/reinstatements/{requestId}/decision:
+    post:
+      summary: Approve or reject a pending artist reinstatement request (ART-32)
+      x-required-roles: [ADMIN]
+      tags: [Admin]
+      security:
+        - CookieAuth: []
+      parameters:
+        - name: requestId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminDecisionRequest"
+      responses:
+        "200":
+          description: Reinstatement decision recorded and audited
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
 
   /admin/artworks/{artworkId}/restriction:
     put:
