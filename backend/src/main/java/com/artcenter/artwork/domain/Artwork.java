@@ -433,7 +433,9 @@ public class Artwork {
         }
         boolean valid = switch (current) {
             case AVAILABLE -> next == SaleAvailabilityStatus.RESERVED;
-            case RESERVED -> next == SaleAvailabilityStatus.AVAILABLE || next == SaleAvailabilityStatus.SOLD;
+            // Active reservations are released/completed through the reservation workflow,
+            // which updates both the artwork and its durable reservation record.
+            case RESERVED -> false;
             case SOLD -> false;
         };
         if (!valid) {
@@ -445,12 +447,14 @@ public class Artwork {
 
     public void transitionAuctionParticipation(AuctionParticipationStatus next) {
         boolean valid = switch (auctionParticipationStatus) {
-            case NOT_SUBMITTED, REJECTED -> next == AuctionParticipationStatus.PENDING_REVIEW;
-            case PENDING_REVIEW -> next == AuctionParticipationStatus.APPROVED || next == AuctionParticipationStatus.REJECTED;
+                    case NOT_SUBMITTED, CANCELLED -> next == AuctionParticipationStatus.PENDING_REVIEW;
+                    case REJECTED -> next == AuctionParticipationStatus.PENDING_REVIEW
+                        || next == AuctionParticipationStatus.CANCELLED;
+            case PENDING_REVIEW -> next == AuctionParticipationStatus.APPROVED || next == AuctionParticipationStatus.REJECTED || next == AuctionParticipationStatus.CANCELLED;
             case APPROVED -> next == AuctionParticipationStatus.SCHEDULED || next == AuctionParticipationStatus.ACTIVE || next == AuctionParticipationStatus.CANCELLED;
             case SCHEDULED -> next == AuctionParticipationStatus.ACTIVE || next == AuctionParticipationStatus.CANCELLED;
             case ACTIVE -> next == AuctionParticipationStatus.CLOSED || next == AuctionParticipationStatus.CANCELLED;
-            case CLOSED, CANCELLED -> false;
+            case CLOSED -> false;
         };
         if (!valid) {
             throw new DomainException(HttpStatus.CONFLICT, "INVALID_AUCTION_PARTICIPATION_TRANSITION",
