@@ -10,6 +10,7 @@ import { ArtistArtworkManagementPanel } from "./ArtistArtworkManagementPanel";
 import { ArtistInvitationsPanel } from "./ArtistInvitationsPanel";
 import { ArtistProfileEditorPanel } from "./ArtistProfileEditorPanel";
 import { CommissionsPanel } from "./CommissionsPanel";
+import { GovernanceReviewPanel } from "./GovernanceReviewPanel";
 import { InstitutionProfilesPanel } from "./InstitutionProfilesPanel";
 import { ModerationQueuePanel } from "./ModerationQueuePanel";
 import { NotificationInboxPanel } from "./NotificationInboxPanel";
@@ -26,6 +27,7 @@ type DashboardTab =
   | "preferences"
   | "institutions"
   | "artist-reviews"
+  | "governance"
   | "moderation"
   | "invitations";
 
@@ -45,6 +47,7 @@ const ALL_TABS: TabDef[] = [
   { id: "artist-profile", label: "Artist Profile", requiresRole: "ARTIST" },
   { id: "institutions", label: "Institutional Profiles" },
   { id: "artist-reviews", label: "Artist Reviews", requiresRole: "ADMIN" },
+  { id: "governance", label: "Governance", requiresRole: "ADMIN" },
   { id: "moderation", label: "Moderation Queue", requiresRole: "ADMIN" },
   { id: "invitations", label: "Onboarding Invitations", requiresRole: "ADMIN" },
 ];
@@ -129,6 +132,8 @@ export function DashboardWorkspace() {
         <PreferencesPanel />
       ) : currentTab === "artist-reviews" ? (
         <ArtistApplicationReviewPanel />
+      ) : currentTab === "governance" ? (
+        <GovernanceReviewPanel />
       ) : currentTab === "moderation" ? (
         <ModerationQueuePanel />
       ) : currentTab === "institutions" ? (

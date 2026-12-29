@@ -81,6 +81,20 @@ public class CuratorApplication {
         this.status = ApplicationStatus.PENDING;
     }
 
+    public void approve(UUID reviewerId, String note) {
+        this.status = ApplicationStatus.APPROVED;
+        this.reviewerId = reviewerId;
+        this.reviewerNote = note;
+        this.reviewedAt = Instant.now();
+    }
+
+    public void reject(UUID reviewerId, String note) {
+        this.status = ApplicationStatus.REJECTED;
+        this.reviewerId = reviewerId;
+        this.reviewerNote = note;
+        this.reviewedAt = Instant.now();
+    }
+
     @PrePersist
     void onCreate() {
         Instant now = Instant.now();
