@@ -76,6 +76,13 @@ public class Auction {
     @Column(name = "cancellation_reason", length = 500)
     private String cancellationReason;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "paused_from_status", length = 32)
+    private AuctionStatus pausedFromStatus;
+
+    @Column(name = "paused_at")
+    private Instant pausedAt;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -276,7 +283,59 @@ public class Auction {
         this.cancelledAt = cancelledAt;
         this.cancelledBy = actorId;
         this.cancellationReason = reason.trim();
+        this.pausedFromStatus = null;
+        this.pausedAt = null;
         this.status = AuctionStatus.CANCELLED;
+    }
+
+    public AuctionStatus pause(Instant pausedAt) {
+        if (status != AuctionStatus.APPROVED && status != AuctionStatus.SCHEDULED
+                && status != AuctionStatus.ACTIVE) {
+            throw new DomainException(HttpStatus.CONFLICT, "AUCTION_CANNOT_BE_PAUSED",
+                    "Only approved, scheduled, or active auctions can be paused.");
+        }
+        if (pausedAt == null) {
+            throw new IllegalArgumentException("pausedAt must not be null.");
+        }
+        pausedFromStatus = status;
+        this.pausedAt = pausedAt;
+        status = AuctionStatus.PAUSED;
+        return pausedFromStatus;
+    }
+
+    public AuctionStatus recover(Instant recoveredAt) {
+        if (status != AuctionStatus.PAUSED || pausedFromStatus == null || pausedAt == null) {
+            throw new DomainException(HttpStatus.CONFLICT, "AUCTION_NOT_PAUSED",
+                    "Only a paused auction can be recovered.");
+        }
+        if (recoveredAt == null || recoveredAt.isBefore(pausedAt)) {
+            throw new IllegalArgumentException("recoveredAt must be on or after pausedAt.");
+        }
+        java.time.Duration pauseDuration = java.time.Duration.between(pausedAt, recoveredAt);
+        Instant recoveredStartsAt = startsAt.plus(pauseDuration);
+        Instant recoveredEndsAt = endsAt.plus(pauseDuration);
+        if (pausedFromStatus == AuctionStatus.ACTIVE && !recoveredEndsAt.isAfter(recoveredAt)) {
+            throw new DomainException(HttpStatus.CONFLICT, "AUCTION_RECOVERY_REQUIRES_EXTENSION",
+                "The auction's closing time elapsed during the intervention. Extend it before recovery.");
+        }
+        startsAt = recoveredStartsAt;
+        endsAt = recoveredEndsAt;
+        status = pausedFromStatus;
+        pausedFromStatus = null;
+        pausedAt = null;
+        return status;
+    }
+
+    public void extend(Instant newEndsAt) {
+        if (status != AuctionStatus.SCHEDULED && status != AuctionStatus.ACTIVE && status != AuctionStatus.PAUSED) {
+            throw new DomainException(HttpStatus.CONFLICT, "AUCTION_CANNOT_BE_EXTENDED",
+                "Only scheduled, active, or paused auctions can be extended.");
+        }
+        if (newEndsAt == null || !newEndsAt.isAfter(endsAt)) {
+            throw new DomainException(HttpStatus.BAD_REQUEST, "INVALID_AUCTION_EXTENSION",
+                    "The revised end time must be later than the current end time.");
+        }
+        endsAt = newEndsAt;
     }
         private void ensureCanBuyNow() {
         if (this.status != AuctionStatus.ACTIVE) {
@@ -392,6 +451,10 @@ public class Auction {
     public UUID getCancelledBy() { return cancelledBy; }
 
     public String getCancellationReason() { return cancellationReason; }
+
+    public AuctionStatus getPausedFromStatus() { return pausedFromStatus; }
+
+    public Instant getPausedAt() { return pausedAt; }
 
     public Instant getCreatedAt() {
         return createdAt;

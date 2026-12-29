@@ -89,6 +89,18 @@ public class ArtworkStatusService {
         transitionAuctionParticipation(artwork, next, auctionArtistId, reason);
     }
 
+    /** Admin-only lifecycle hook for outage pause/recovery transitions. */
+    public void transitionAuctionForAdmin(UUID artworkId, AuctionParticipationStatus next, String reason) {
+        AuthenticatedUserSummary actor = currentUser.requireCurrentUser();
+        if (!actor.hasRole("ADMIN")) {
+            throw new DomainException(HttpStatus.FORBIDDEN, "AUCTION_ADMIN_REQUIRED",
+                    "Only administrators can change auction participation during an intervention.");
+        }
+        Artwork artwork = artworks.findByIdForUpdate(artworkId).orElseThrow(() -> new DomainException(
+                HttpStatus.NOT_FOUND, "ARTWORK_NOT_FOUND", "Artwork not found."));
+        transitionAuctionParticipation(artwork, next, actor.id(), reason);
+    }
+
     private void transitionAuctionParticipation(Artwork artwork, AuctionParticipationStatus next, UUID actorId, String reason) {
         AuctionParticipationStatus previous = artwork.getAuctionParticipationStatus();
         artwork.transitionAuctionParticipation(next);

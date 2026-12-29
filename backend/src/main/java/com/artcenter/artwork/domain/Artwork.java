@@ -451,9 +451,14 @@ public class Artwork {
                     case REJECTED -> next == AuctionParticipationStatus.PENDING_REVIEW
                         || next == AuctionParticipationStatus.CANCELLED;
             case PENDING_REVIEW -> next == AuctionParticipationStatus.APPROVED || next == AuctionParticipationStatus.REJECTED || next == AuctionParticipationStatus.CANCELLED;
-            case APPROVED -> next == AuctionParticipationStatus.SCHEDULED || next == AuctionParticipationStatus.ACTIVE || next == AuctionParticipationStatus.CANCELLED;
-            case SCHEDULED -> next == AuctionParticipationStatus.ACTIVE || next == AuctionParticipationStatus.CANCELLED;
-            case ACTIVE -> next == AuctionParticipationStatus.CLOSED || next == AuctionParticipationStatus.CANCELLED;
+                case APPROVED -> next == AuctionParticipationStatus.SCHEDULED || next == AuctionParticipationStatus.ACTIVE
+                    || next == AuctionParticipationStatus.PAUSED || next == AuctionParticipationStatus.CANCELLED;
+                case SCHEDULED -> next == AuctionParticipationStatus.ACTIVE || next == AuctionParticipationStatus.PAUSED
+                    || next == AuctionParticipationStatus.CANCELLED;
+                case ACTIVE -> next == AuctionParticipationStatus.PAUSED || next == AuctionParticipationStatus.CLOSED
+                    || next == AuctionParticipationStatus.CANCELLED;
+                case PAUSED -> next == AuctionParticipationStatus.APPROVED || next == AuctionParticipationStatus.SCHEDULED
+                    || next == AuctionParticipationStatus.ACTIVE || next == AuctionParticipationStatus.CANCELLED;
             case CLOSED -> false;
         };
         if (!valid) {
