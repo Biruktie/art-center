@@ -2117,11 +2117,8 @@ paths:
               schema:
                 $ref: "#/components/schemas/ExhibitionPage"
     post:
-      summary: Create or propose a curated exhibition (ART-58)
-      description: >
-        Requires active `CURATOR`, `INSTITUTION_REP`, or `ARTIST` role.
-        [ART-118 Open Policy Flag]: Confirm fallback reassignment rules when an assigned curator is suspended on an active show.
-      x-required-roles: [CURATOR, INSTITUTION_REP, ARTIST]
+      summary: Create a draft exhibition as an authorized curator or institution representative (ART-58, ART-62)
+      x-required-roles: [CURATOR, INSTITUTION_REP]
       tags: [Exhibitions]
       security:
         - CookieAuth: []
@@ -2140,6 +2137,31 @@ paths:
                 $ref: "#/components/schemas/ExhibitionDetail"
         "400":
           $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /exhibitions/proposals:
+    post:
+      summary: Submit an exhibition proposal as an artist (ART-58)
+      x-required-roles: [ARTIST]
+      tags: [Exhibitions]
+      security:
+        - CookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ExhibitionProposalRequest"
+      responses:
+        "201":
+          description: Proposal recorded for later review; no exhibition is created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExhibitionProposal"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
@@ -5623,17 +5645,25 @@ components:
 
     CreateExhibitionRequest:
       type: object
-      required: [title, theme, visibility]
+      required: [title, description, format, organizerType, visibility]
       properties:
         title:
           type: string
           minLength: 3
           maxLength: 160
-          example: Monochrome Resonance 2026
-        theme:
+        description:
           type: string
-          minLength: 10
-          maxLength: 2000
+          maxLength: 5000
+        format:
+          type: string
+          maxLength: 40
+          example: PHYSICAL
+        organizerType:
+          type: string
+          enum: [CURATOR, INSTITUTION]
+        organizerId:
+          type: string
+          format: uuid
         visibility:
           type: string
           enum: [PUBLIC, UNLISTED, PRIVATE]
@@ -5641,29 +5671,97 @@ components:
           type: string
           format: date-time
         endsAt:
+          type: string
+          format: date-time
+        openCall:
+          type: boolean
+          default: false
+
+    ExhibitionProposalRequest:
+      type: object
+      required: [title, description, format]
+      properties:
+        title:
+          type: string
+          minLength: 3
+          maxLength: 160
+        description:
+          type: string
+          maxLength: 5000
+        format:
+          type: string
+          maxLength: 40
+        proposedDetails:
+          type: string
+          maxLength: 5000
+
+    ExhibitionProposal:
+      type: object
+      required: [id, proposerId, title, description, format, status, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        proposerId:
+          type: string
+          format: uuid
+        title:
+          type: string
+        description:
+          type: string
+        format:
+          type: string
+        proposedDetails:
+          type: string
+        status:
+          type: string
+          enum: [SUBMITTED]
+        createdAt:
           type: string
           format: date-time
 
     ExhibitionDetail:
       type: object
-      required: [id, title, theme, visibility, status]
+      required: [id, title, description, format, organizerType, organizerId, createdById, visibility, status]
       properties:
         id:
           type: string
         title:
           type: string
-        theme:
+        description:
           type: string
+        format:
+          type: string
+        organizerType:
+          type: string
+          enum: [CURATOR, INSTITUTION]
+        organizerId:
+          type: string
+          format: uuid
+        createdById:
+          type: string
+          format: uuid
+        assignedCuratorId:
+          type: string
+          format: uuid
         visibility:
           type: string
           enum: [PUBLIC, UNLISTED, PRIVATE]
         status:
           type: string
-          enum: [DRAFT, OPEN_CALL, LIVE, ARCHIVED]
+          enum: [DRAFT, UNDER_REVIEW, UPCOMING, ACTIVE, CLOSED, ARCHIVED, REJECTED, CANCELLED]
         startsAt:
           type: string
           format: date-time
         endsAt:
+          type: string
+          format: date-time
+        openCall:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
           type: string
           format: date-time
 

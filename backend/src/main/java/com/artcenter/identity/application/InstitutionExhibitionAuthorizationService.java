@@ -1,0 +1,41 @@
+package com.artcenter.identity.application;
+
+import com.artcenter.common.exception.DomainException;
+import com.artcenter.identity.domain.Institution;
+import com.artcenter.identity.domain.InstitutionRepresentative;
+import com.artcenter.identity.infrastructure.InstitutionRepository;
+import com.artcenter.identity.infrastructure.InstitutionRepresentativeRepository;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.UUID;
+
+@Service
+public class InstitutionExhibitionAuthorizationService implements InstitutionExhibitionAuthorization {
+    private final InstitutionRepository institutions;
+    private final InstitutionRepresentativeRepository representatives;
+
+    public InstitutionExhibitionAuthorizationService(
+            InstitutionRepository institutions,
+            InstitutionRepresentativeRepository representatives
+    ) {
+        this.institutions = institutions;
+        this.representatives = representatives;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public void requireCanOrganizeExhibition(UUID institutionId, UUID actorId) {
+        Institution institution = institutions.findById(institutionId).orElseThrow(() -> new DomainException(
+                HttpStatus.NOT_FOUND, "INSTITUTION_NOT_FOUND", "Institutional profile was not found."));
+        institution.ensureVerifiedForPrivilegedAction();
+        boolean allowed = representatives.findByInstitutionIdAndUserIdAndStatus(institutionId, actorId, "ACTIVE")
+                .map(InstitutionRepresentative::canEditProfile)
+                .orElse(false);
+        if (!allowed) {
+            throw new DomainException(HttpStatus.FORBIDDEN, "INSTITUTION_FORBIDDEN",
+                    "An active manager or curator delegate permission is required for this institution.");
+        }
+    }
+}
