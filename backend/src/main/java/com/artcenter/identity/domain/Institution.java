@@ -1,7 +1,9 @@
 package com.artcenter.identity.domain;
 
 import com.artcenter.common.exception.DomainException;
+import com.artcenter.identity.infrastructure.JsonStringListConverter;
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -12,6 +14,7 @@ import jakarta.persistence.Table;
 import org.springframework.http.HttpStatus;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -43,6 +46,22 @@ public class Institution {
     @Enumerated(EnumType.STRING)
     @Column(name = "verification_status", nullable = false, length = 32)
     private VerificationStatus verificationStatus = VerificationStatus.UNVERIFIED;
+
+    @Convert(converter = JsonStringListConverter.class)
+    @Column(name = "supporting_documents", nullable = false, columnDefinition = "TEXT")
+    private List<String> supportingDocuments = List.of();
+
+    @Column(name = "verification_note", columnDefinition = "TEXT")
+    private String verificationNote;
+
+    @Column(name = "verification_submitted_at")
+    private Instant verificationSubmittedAt;
+
+    @Column(name = "verified_by_id")
+    private UUID verifiedById;
+
+    @Column(name = "verified_at")
+    private Instant verifiedAt;
 
     @Column(name = "created_by_id", nullable = false)
     private UUID createdById;
@@ -102,6 +121,48 @@ public class Institution {
         return this.verificationStatus == VerificationStatus.VERIFIED;
     }
 
+    public void submitVerification(List<String> supportingUrls, String note) {
+        if (this.verificationStatus == VerificationStatus.REVOKED) {
+            throw new DomainException(
+                    HttpStatus.FORBIDDEN,
+                    "INSTITUTION_REVOKED",
+                    "A revoked institutional profile cannot request verification."
+            );
+        }
+        if (this.verificationStatus == VerificationStatus.VERIFIED) {
+            throw new DomainException(
+                    HttpStatus.CONFLICT,
+                    "INSTITUTION_ALREADY_VERIFIED",
+                    "This institution is already verified."
+            );
+        }
+        if (this.verificationStatus == VerificationStatus.PENDING) {
+            throw new DomainException(
+                    HttpStatus.CONFLICT,
+                    "VERIFICATION_ALREADY_PENDING",
+                    "A verification request is already pending review for this institution."
+            );
+        }
+        this.supportingDocuments = supportingUrls == null ? List.of() : List.copyOf(supportingUrls);
+        this.verificationNote = note;
+        this.verificationStatus = VerificationStatus.PENDING;
+        this.verificationSubmittedAt = Instant.now();
+    }
+
+    public void approveVerification(UUID reviewerId, String note) {
+        this.verificationStatus = VerificationStatus.VERIFIED;
+        this.verifiedById = reviewerId;
+        this.verifiedAt = Instant.now();
+        this.verificationNote = note;
+    }
+
+    public void rejectVerification(UUID reviewerId, String note) {
+        this.verificationStatus = VerificationStatus.UNVERIFIED;
+        this.verifiedById = reviewerId;
+        this.verifiedAt = Instant.now();
+        this.verificationNote = note;
+    }
+
     public void ensureVerifiedForPrivilegedAction() {
         if (!isVerified()) {
             throw new DomainException(
@@ -150,6 +211,26 @@ public class Institution {
 
     public VerificationStatus getVerificationStatus() {
         return verificationStatus;
+    }
+
+    public List<String> getSupportingDocuments() {
+        return supportingDocuments;
+    }
+
+    public String getVerificationNote() {
+        return verificationNote;
+    }
+
+    public Instant getVerificationSubmittedAt() {
+        return verificationSubmittedAt;
+    }
+
+    public UUID getVerifiedById() {
+        return verifiedById;
+    }
+
+    public Instant getVerifiedAt() {
+        return verifiedAt;
     }
 
     public UUID getCreatedById() {

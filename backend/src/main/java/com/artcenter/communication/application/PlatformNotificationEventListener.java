@@ -3,7 +3,12 @@ package com.artcenter.communication.application;
 import com.artcenter.communication.domain.NotificationCategory;
 import com.artcenter.identity.application.ArtistApplicationDecisionEvent;
 import com.artcenter.identity.application.ArtistApplicationSubmittedEvent;
+import com.artcenter.identity.application.ArtistReinstatementDecisionEvent;
+import com.artcenter.identity.application.ArtistReinstatementSubmittedEvent;
+import com.artcenter.identity.application.CuratorApplicationDecisionEvent;
 import com.artcenter.identity.application.CuratorApplicationSubmittedEvent;
+import com.artcenter.identity.application.InstitutionVerificationDecisionEvent;
+import com.artcenter.identity.application.RoleAuthorizationChangedEvent;
 import com.artcenter.identity.domain.ApplicationStatus;
 import com.artcenter.identity.application.ArtistInvitationAcceptedEvent;
 import com.artcenter.identity.application.ArtistInvitationIssuedEvent;
@@ -125,6 +130,119 @@ public class PlatformNotificationEventListener {
                 "Your curator authorization application is now queued for administrative review.",
                 "CURATOR_APPLICATION_SUBMITTED",
                 event.applicationId().toString()
+        ));
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
+    public void onCuratorApplicationDecision(CuratorApplicationDecisionEvent event) {
+        if (event == null || event.applicationId() == null || event.applicantId() == null || event.decision() == null) {
+            return;
+        }
+        boolean approved = event.decision() == ApplicationStatus.APPROVED;
+        String title = approved ? "Curator application approved" : "Curator application rejected";
+        String body = approved
+                ? "Congratulations! Your curator authorization and profile are now active."
+                : "Your curator application was rejected: "
+                        + (event.note() == null ? "See reviewer feedback in your dashboard." : event.note());
+        String eventId = event.applicationId() + ":"
+                + (event.reviewedAt() == null ? event.decision().name() : event.reviewedAt().toEpochMilli());
+        safelyGenerate(new GenerateNotificationCommand(
+                event.applicantId(),
+                NotificationCategory.SECURITY,
+                title,
+                body,
+                "CURATOR_APPLICATION_" + event.decision().name(),
+                eventId
+        ));
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
+    public void onInstitutionVerificationDecision(InstitutionVerificationDecisionEvent event) {
+        if (event == null || event.institutionId() == null || event.recipientIds() == null || event.decision() == null) {
+            return;
+        }
+        boolean approved = "APPROVED".equalsIgnoreCase(event.decision());
+        String title = approved ? "Institution verified" : "Institution verification rejected";
+        String body = approved
+                ? event.institutionName() + " has been verified on ArtCenter."
+                : "Verification for " + event.institutionName() + " was rejected: "
+                        + (event.reason() == null ? "Please review feedback and resubmit." : event.reason());
+        String baseEventId = event.institutionId() + ":"
+                + (event.reviewedAt() == null ? event.decision() : event.reviewedAt().toEpochMilli());
+        event.recipientIds().stream()
+                .filter(Objects::nonNull)
+                .distinct()
+                .forEach(recipientId -> safelyGenerate(new GenerateNotificationCommand(
+                        recipientId,
+                        NotificationCategory.SECURITY,
+                        title,
+                        body,
+                        "INSTITUTION_VERIFICATION_" + event.decision().toUpperCase(),
+                        baseEventId
+                )));
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
+    public void onRoleAuthorizationChanged(RoleAuthorizationChangedEvent event) {
+        if (event == null || event.userId() == null || event.roleType() == null || event.action() == null) {
+            return;
+        }
+        String label = event.roleType().toLowerCase().replace('_', ' ');
+        String title = switch (event.action()) {
+            case "SUSPEND" -> "Role authorization suspended";
+            case "REVOKE" -> "Role authorization revoked";
+            case "REINSTATE" -> "Role authorization reinstated";
+            default -> "Role authorization updated";
+        };
+        String body = "Your " + label + " authorization is now " + event.newState()
+                + ". Reason: " + (event.reason() == null ? "Administrative decision." : event.reason());
+        String eventId = event.userId() + ":" + event.roleType() + ":"
+                + (event.occurredAt() == null ? event.action() : event.occurredAt().toEpochMilli());
+        safelyGenerate(new GenerateNotificationCommand(
+                event.userId(),
+                NotificationCategory.SECURITY,
+                title,
+                body,
+                "ROLE_AUTHORIZATION_" + event.action(),
+                eventId
+        ));
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
+    public void onArtistReinstatementSubmitted(ArtistReinstatementSubmittedEvent event) {
+        if (event == null || event.requestId() == null || event.artistId() == null) {
+            return;
+        }
+        safelyGenerate(new GenerateNotificationCommand(
+                event.artistId(),
+                NotificationCategory.SECURITY,
+                "Artist reinstatement requested",
+                "Your artist reinstatement request is now pending administrative review.",
+                "ARTIST_REINSTATEMENT_SUBMITTED",
+                event.requestId().toString()
+        ));
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
+    public void onArtistReinstatementDecision(ArtistReinstatementDecisionEvent event) {
+        if (event == null || event.requestId() == null || event.artistId() == null || event.decision() == null) {
+            return;
+        }
+        boolean approved = event.decision() == ApplicationStatus.APPROVED;
+        String title = approved ? "Artist reinstatement approved" : "Artist reinstatement rejected";
+        String body = approved
+                ? "Your artist authorization has been restored to ACTIVE."
+                : "Your artist reinstatement request was rejected: "
+                        + (event.reason() == null ? "See reviewer feedback in your dashboard." : event.reason());
+        String eventId = event.requestId() + ":"
+                + (event.reviewedAt() == null ? event.decision().name() : event.reviewedAt().toEpochMilli());
+        safelyGenerate(new GenerateNotificationCommand(
+                event.artistId(),
+                NotificationCategory.SECURITY,
+                title,
+                body,
+                "ARTIST_REINSTATEMENT_" + event.decision().name(),
+                eventId
         ));
     }
 
