@@ -22,6 +22,8 @@ public interface InstitutionRepository extends JpaRepository<Institution, UUID> 
 
     List<Institution> findByVerificationStatusOrderByCreatedAtDesc(VerificationStatus verificationStatus);
 
+    Page<Institution> findByVerificationStatus(VerificationStatus verificationStatus, Pageable pageable);
+
     List<Institution> findByIdInOrderByCreatedAtDesc(Collection<UUID> ids);
 
     @Query(
