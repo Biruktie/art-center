@@ -7,6 +7,8 @@ import com.artcenter.auction.api.UpdateAuctionPricingRequest;
 import com.artcenter.auction.domain.Auction;
 import com.artcenter.auction.domain.AuctionStatus;
 import com.artcenter.auction.infrastructure.AuctionRepository;
+import com.artcenter.auction.infrastructure.BidRepository;
+import com.artcenter.sales.application.SalesCommitmentPort;
 import com.artcenter.common.exception.DomainException;
 import com.artcenter.artwork.domain.Artwork;
 import com.artcenter.artwork.domain.LifecycleState;
@@ -56,6 +58,12 @@ class AuctionServiceTest {
 
     @Spy
     private ArtworkVisibilityPolicy visibilityPolicy = new ArtworkVisibilityPolicy();
+
+        @Mock
+        private BidRepository bidRepository;
+
+        @Mock
+        private SalesCommitmentPort salesCommitmentPort;
 
     @InjectMocks
     private AuctionService auctionService;
@@ -136,7 +144,7 @@ class AuctionServiceTest {
         givenEligibleArtist();
         givenEligibleArtwork();
 
-        when(auctionRepository.existsByArtworkId(artworkId))
+        when(auctionRepository.existsByArtworkIdAndStatusIn(eq(artworkId), anyList()))
                 .thenReturn(false);
 
         when(auctionRepository.save(any(Auction.class)))
@@ -235,7 +243,7 @@ class AuctionServiceTest {
         givenEligibleArtist();
         givenEligibleArtwork();
 
-        when(auctionRepository.existsByArtworkId(artworkId))
+        when(auctionRepository.existsByArtworkIdAndStatusIn(eq(artworkId), anyList()))
                 .thenReturn(true);
 
         assertThatThrownBy(() -> auctionService.createAuction(request))
@@ -319,7 +327,7 @@ class AuctionServiceTest {
 
         when(currentUserPort.requireCurrentUser()).thenReturn(admin);
         when(admin.hasRole("ADMIN")).thenReturn(true);
-        when(auctionRepository.findById(auctionId))
+        when(auctionRepository.findByIdForUpdate(auctionId))
                 .thenReturn(Optional.of(auction));
         when(auctionRepository.save(any(Auction.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
@@ -338,7 +346,7 @@ class AuctionServiceTest {
 
         when(currentUserPort.requireCurrentUser()).thenReturn(admin);
         when(admin.hasRole("ADMIN")).thenReturn(true);
-        when(auctionRepository.findById(auctionId))
+        when(auctionRepository.findByIdForUpdate(auctionId))
                 .thenReturn(Optional.of(auction));
         when(auctionRepository.save(any(Auction.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
@@ -347,6 +355,86 @@ class AuctionServiceTest {
 
         assertThat(response.status()).isEqualTo(AuctionStatus.REJECTED);
         verify(auctionRepository).save(auction);
+    }
+
+    @Test
+    void cancelAuction_allowsArtistWhenNoValidBidsAndRetainsReason() {
+        UUID auctionId = UUID.randomUUID();
+        Auction auction = createPendingAuction();
+        givenEligibleArtist();
+        when(auctionRepository.findByIdForUpdate(auctionId)).thenReturn(Optional.of(auction));
+        when(bidRepository.existsByAuctionIdAndStatus(auctionId, com.artcenter.auction.domain.BidStatus.ACTIVE))
+                .thenReturn(false);
+
+        AuctionResponse response = auctionService.cancelAuction(auctionId, "Artist withdrew listing");
+
+        assertThat(response.status()).isEqualTo(AuctionStatus.CANCELLED);
+        assertThat(auction.getCancellationReason()).isEqualTo("Artist withdrew listing");
+        assertThat(auction.getCancelledAt()).isNotNull();
+        verify(artworkStatusService).transitionAuctionFromSchedule(
+                artworkId, com.artcenter.artwork.domain.AuctionParticipationStatus.CANCELLED,
+                artistId, "Artist withdrew listing");
+    }
+
+    @Test
+    void cancelAuctionRequiresAdminWhenAuctionHasActiveBids() {
+        UUID auctionId = UUID.randomUUID();
+        Auction auction = createPendingAuction();
+        givenEligibleArtist();
+        when(auctionRepository.findByIdForUpdate(auctionId)).thenReturn(Optional.of(auction));
+        when(bidRepository.existsByAuctionIdAndStatus(auctionId, com.artcenter.auction.domain.BidStatus.ACTIVE))
+                .thenReturn(true);
+
+        assertThatThrownBy(() -> auctionService.cancelAuction(auctionId, "Need to cancel"))
+                .isInstanceOf(DomainException.class).hasMessageContaining("requires administrator approval");
+        assertThat(auction.getStatus()).isEqualTo(AuctionStatus.PENDING_REVIEW);
+    }
+
+        @Test
+        void administratorCanCancelAuctionWithActiveBids() {
+                UUID auctionId = UUID.randomUUID();
+                Auction auction = createPendingAuction();
+                AuthenticatedUserSummary admin = mock(AuthenticatedUserSummary.class);
+                when(currentUserPort.requireCurrentUser()).thenReturn(admin);
+                when(admin.id()).thenReturn(UUID.randomUUID());
+                when(admin.hasRole("ADMIN")).thenReturn(true);
+                when(auctionRepository.findByIdForUpdate(auctionId)).thenReturn(Optional.of(auction));
+                when(bidRepository.existsByAuctionIdAndStatus(auctionId, com.artcenter.auction.domain.BidStatus.ACTIVE))
+                                .thenReturn(true);
+
+                AuctionResponse response = auctionService.cancelAuction(auctionId, "Approved by administrator");
+
+                assertThat(response.status()).isEqualTo(AuctionStatus.CANCELLED);
+                assertThat(auction.getCancelledBy()).isEqualTo(admin.id());
+        }
+
+        @Test
+        void createAuctionRejectsActiveReservationRecordEvenIfArtworkStatusIsStale() {
+                givenEligibleArtist();
+                givenEligibleArtwork();
+                when(salesCommitmentPort.hasActiveReservation(artworkId)).thenReturn(true);
+
+                assertThatThrownBy(() -> auctionService.createAuction(request))
+                                .isInstanceOf(DomainException.class).hasMessageContaining("active direct-sale reservation");
+                verify(auctionRepository, never()).save(any());
+        }
+
+    @Test
+    void cancelledArtworkCanBeResubmittedForReviewButSoldArtworkCannot() {
+        givenEligibleArtist();
+        givenEligibleArtwork();
+        when(auctionRepository.existsByArtworkIdAndStatusIn(eq(artworkId), anyList())).thenReturn(false);
+        when(auctionRepository.save(any(Auction.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        AuctionResponse response = auctionService.createAuction(request);
+
+        assertThat(response.status()).isEqualTo(AuctionStatus.PENDING_REVIEW);
+        verify(artworkStatusService).transitionAuctionParticipation(
+                artworkId, com.artcenter.artwork.domain.AuctionParticipationStatus.PENDING_REVIEW,
+                "Auction listing submitted for review.");
+
+        when(artwork.getCommercialStatus()).thenReturn("Sold");
+        assertThatThrownBy(() -> auctionService.createAuction(request))
+                .isInstanceOf(DomainException.class).hasMessageContaining("not currently available");
     }
 
     @Test
@@ -360,7 +448,7 @@ class AuctionServiceTest {
         assertThatThrownBy(() -> auctionService.approveAuction(auctionId))
                 .isInstanceOf(RuntimeException.class);
 
-        verify(auctionRepository, never()).findById(any());
+        verify(auctionRepository, never()).findByIdForUpdate(any());
         verify(auctionRepository, never()).save(any());
     }
 
@@ -371,7 +459,7 @@ class AuctionServiceTest {
 
         when(currentUserPort.requireCurrentUser()).thenReturn(admin);
         when(admin.hasRole("ADMIN")).thenReturn(true);
-        when(auctionRepository.findById(auctionId))
+        when(auctionRepository.findByIdForUpdate(auctionId))
                 .thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> auctionService.approveAuction(auctionId))
@@ -390,7 +478,7 @@ class AuctionServiceTest {
 
         when(currentUserPort.requireCurrentUser()).thenReturn(admin);
         when(admin.hasRole("ADMIN")).thenReturn(true);
-        when(auctionRepository.findById(auctionId))
+        when(auctionRepository.findByIdForUpdate(auctionId))
                 .thenReturn(Optional.of(auction));
 
         assertThatThrownBy(() -> auctionService.approveAuction(auctionId))

@@ -2069,16 +2069,29 @@ paths:
 
   /auctions/{auctionId}/cancel:
     post:
-      summary: Cancel an eligible auction without binding valid bids (ART-55)
+      summary: Cancel an auction, requiring administrator approval when active bids exist (ART-55)
+      description: Artists may cancel only auctions without active bids. An administrator may cancel an auction with active bids. Cancellation is recorded in history; relisting creates a new pending-review auction. Sold artworks cannot be relisted.
       x-required-roles: [ARTIST, ADMIN]
       tags: [Auctions]
       security:
         - CookieAuth: []
       parameters:
         - $ref: "#/components/parameters/AuctionId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason:
+                  type: string
+                  minLength: 1
+                  maxLength: 500
       responses:
         "200":
-          description: Auction cancelled and artwork unlocked
+          description: Auction cancelled; cancellation reason and artwork status history are retained
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":

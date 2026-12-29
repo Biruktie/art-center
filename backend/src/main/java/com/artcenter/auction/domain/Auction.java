@@ -23,7 +23,7 @@ public class Auction {
     @Id
     private UUID id;
 
-    @Column(name = "artwork_id", nullable = false, unique = true)
+    @Column(name = "artwork_id", nullable = false)
     private UUID artworkId;
 
     @Column(name = "artist_id", nullable = false)
@@ -66,6 +66,15 @@ public class Auction {
 
     @Column(name = "closed_at")
     private Instant closedAt;
+
+    @Column(name = "cancelled_at")
+    private Instant cancelledAt;
+
+    @Column(name = "cancelled_by")
+    private UUID cancelledBy;
+
+    @Column(name = "cancellation_reason", length = 500)
+    private String cancellationReason;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
@@ -250,6 +259,10 @@ public class Auction {
     }
 
     public void cancelForModeration() {
+        cancel("Cancelled following moderation review.", null, Instant.now());
+    }
+
+    public void cancel(String reason, UUID actorId, Instant cancelledAt) {
         if (status == AuctionStatus.CLOSED || status == AuctionStatus.CANCELLED) {
             throw new DomainException(
                     HttpStatus.CONFLICT,
@@ -257,9 +270,13 @@ public class Auction {
                     "A closed or cancelled auction cannot be cancelled."
             );
         }
-
+        if (reason == null || reason.isBlank() || cancelledAt == null) {
+            throw new IllegalArgumentException("Cancellation reason and timestamp are required.");
+        }
+        this.cancelledAt = cancelledAt;
+        this.cancelledBy = actorId;
+        this.cancellationReason = reason.trim();
         this.status = AuctionStatus.CANCELLED;
-        this.closedAt = Instant.now();
     }
         private void ensureCanBuyNow() {
         if (this.status != AuctionStatus.ACTIVE) {
@@ -369,6 +386,12 @@ public class Auction {
     public Instant getClosedAt() {
         return closedAt;
     }
+
+    public Instant getCancelledAt() { return cancelledAt; }
+
+    public UUID getCancelledBy() { return cancelledBy; }
+
+    public String getCancellationReason() { return cancellationReason; }
 
     public Instant getCreatedAt() {
         return createdAt;

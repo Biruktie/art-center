@@ -6,6 +6,7 @@ import com.artcenter.auction.api.UpdateAuctionPricingRequest;
 import com.artcenter.auction.domain.Auction;
 import com.artcenter.auction.domain.AuctionStatus;
 import com.artcenter.auction.infrastructure.AuctionRepository;
+import com.artcenter.auction.infrastructure.BidRepository;
 import com.artcenter.artwork.domain.Artwork;
 import com.artcenter.artwork.domain.LifecycleState;
 import com.artcenter.artwork.domain.Visibility;
@@ -16,6 +17,7 @@ import com.artcenter.artwork.infrastructure.ArtworkRepository;
 import com.artcenter.common.exception.DomainException;
 import com.artcenter.identity.application.CurrentUserPort;
 import com.artcenter.identity.application.AuthenticatedUserSummary;
+import com.artcenter.sales.application.SalesCommitmentPort;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -43,6 +45,8 @@ public class AuctionService {
     private final AuctionPricingValidator pricingValidator;
     private final ArtworkStatusService artworkStatusService;
     private final ArtworkVisibilityPolicy visibilityPolicy;
+        private final BidRepository bidRepository;
+        private final SalesCommitmentPort salesCommitmentPort;
 
     public AuctionService(
             AuctionRepository auctionRepository,
@@ -50,7 +54,9 @@ public class AuctionService {
             CurrentUserPort currentUserPort,
             AuctionPricingValidator pricingValidator,
             ArtworkStatusService artworkStatusService,
-            ArtworkVisibilityPolicy visibilityPolicy
+            ArtworkVisibilityPolicy visibilityPolicy,
+            BidRepository bidRepository,
+            SalesCommitmentPort salesCommitmentPort
     ) {
         this.auctionRepository = auctionRepository;
         this.artworkRepository = artworkRepository;
@@ -58,17 +64,19 @@ public class AuctionService {
         this.pricingValidator = pricingValidator;
         this.artworkStatusService = artworkStatusService;
         this.visibilityPolicy = visibilityPolicy;
+        this.bidRepository = bidRepository;
+        this.salesCommitmentPort = salesCommitmentPort;
     }
 
     /** Cross-module query used by artwork archival to respect active auction commitments. */
     @Transactional(readOnly = true)
     public boolean hasActiveCommitment(UUID artworkId) {
-        return auctionRepository.findByArtworkId(artworkId)
-                .map(auction -> auction.getStatus() == AuctionStatus.PENDING_REVIEW
-                        || auction.getStatus() == AuctionStatus.APPROVED
-                        || auction.getStatus() == AuctionStatus.SCHEDULED
-                        || auction.getStatus() == AuctionStatus.ACTIVE)
-                .orElse(false);
+        return auctionRepository.existsByArtworkIdAndStatusIn(artworkId, List.of(
+                AuctionStatus.PENDING_REVIEW,
+                AuctionStatus.APPROVED,
+                AuctionStatus.SCHEDULED,
+                AuctionStatus.ACTIVE
+        ));
     }
 
     @Transactional(readOnly = true)
@@ -167,8 +175,23 @@ public class AuctionService {
         // 4. Check whether the artwork is eligible for auction.
         validateArtworkEligibility(artwork);
 
+        if (salesCommitmentPort.hasActiveReservation(artwork.getId())) {
+            throw new DomainException(HttpStatus.CONFLICT, "ARTWORK_RESERVED",
+                    "The artwork has an active direct-sale reservation.");
+        }
+
+        if ("Sold".equals(artwork.getCommercialStatus())) {
+            throw new DomainException(HttpStatus.CONFLICT, "ARTWORK_NOT_RELISTABLE",
+                    "A sold or completed auction artwork cannot be relisted.");
+        }
+
         // 5. Prevent duplicate auction creation.
-        if (auctionRepository.existsByArtworkId(artwork.getId())) {
+        if (auctionRepository.existsByArtworkIdAndStatusIn(artwork.getId(), List.of(
+                AuctionStatus.PENDING_REVIEW,
+                AuctionStatus.APPROVED,
+                AuctionStatus.SCHEDULED,
+                AuctionStatus.ACTIVE
+        ))) {
             throw new DomainException(
                     HttpStatus.CONFLICT,
                     "AUCTION_ALREADY_EXISTS",
@@ -306,7 +329,7 @@ public class AuctionService {
 
         validateAdminAuthorization(user);
 
-        Auction auction = auctionRepository.findById(auctionId)
+        Auction auction = auctionRepository.findByIdForUpdate(auctionId)
                 .orElseThrow(() -> new DomainException(
                         HttpStatus.NOT_FOUND,
                         "AUCTION_NOT_FOUND",
@@ -327,7 +350,7 @@ public class AuctionService {
 
         validateAdminAuthorization(user);
 
-        Auction auction = auctionRepository.findById(auctionId)
+        Auction auction = auctionRepository.findByIdForUpdate(auctionId)
                 .orElseThrow(() -> new DomainException(
                         HttpStatus.NOT_FOUND,
                         "AUCTION_NOT_FOUND",
@@ -340,6 +363,37 @@ public class AuctionService {
 
         auctionRepository.save(auction);
 
+        return AuctionResponse.from(auction);
+    }
+
+    public AuctionResponse cancelAuction(UUID auctionId, String reason) {
+        AuthenticatedUserSummary user = currentUserPort.requireCurrentUser();
+        Auction auction = auctionRepository.findByIdForUpdate(auctionId)
+                .orElseThrow(() -> new DomainException(HttpStatus.NOT_FOUND,
+                        "AUCTION_NOT_FOUND", "Auction was not found."));
+        boolean owner = auction.getArtistId().equals(user.id()) && user.hasRole("ARTIST");
+        boolean admin = user.hasRole("ADMIN");
+        if (!owner && !admin) {
+            throw new DomainException(HttpStatus.FORBIDDEN, "AUCTION_CANCELLATION_FORBIDDEN",
+                    "Only the artist or an administrator can cancel this auction.");
+        }
+
+        if (auction.getStatus() == AuctionStatus.CLOSED || auction.getStatus() == AuctionStatus.CANCELLED) {
+            throw new DomainException(HttpStatus.CONFLICT, "AUCTION_CANNOT_BE_CANCELLED",
+                    "A closed or cancelled auction cannot be cancelled.");
+        }
+
+        boolean hasValidBids = bidRepository.existsByAuctionIdAndStatus(
+                auctionId, com.artcenter.auction.domain.BidStatus.ACTIVE);
+        if (hasValidBids && !admin) {
+            throw new DomainException(HttpStatus.CONFLICT, "AUCTION_HAS_VALID_BIDS",
+                    "An auction with valid bids requires administrator approval to cancel.");
+        }
+
+        auction.cancel(reason, user.id(), Instant.now());
+        artworkStatusService.transitionAuctionFromSchedule(
+                auction.getArtworkId(), AuctionParticipationStatus.CANCELLED,
+                auction.getArtistId(), reason.trim());
         return AuctionResponse.from(auction);
     }
 

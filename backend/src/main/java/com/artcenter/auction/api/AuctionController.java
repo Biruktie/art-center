@@ -61,6 +61,14 @@ public class AuctionController {
         return ResponseEntity.ok(response);
     }
 
+    @PostMapping("/{auctionId}/cancel")
+    public ResponseEntity<AuctionResponse> cancelAuction(
+            @PathVariable UUID auctionId,
+            @Valid @RequestBody CancelAuctionRequest request
+    ) {
+        return ResponseEntity.ok(auctionService.cancelAuction(auctionId, request.reason()));
+    }
+
     @PutMapping("/{auctionId}/pricing")
     public ResponseEntity<AuctionResponse> updateAuctionPricing(
             @PathVariable UUID auctionId,

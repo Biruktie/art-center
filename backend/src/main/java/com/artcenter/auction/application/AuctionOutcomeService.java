@@ -13,6 +13,7 @@ import com.artcenter.auction.domain.BidStatus;
 import com.artcenter.auction.infrastructure.AuctionRepository;
 import com.artcenter.auction.infrastructure.AuctionSaleOfferRepository;
 import com.artcenter.auction.infrastructure.BidRepository;
+import com.artcenter.artwork.infrastructure.ArtworkRepository;
 import com.artcenter.common.exception.DomainException;
 import com.artcenter.communication.application.PlatformNotificationEvent;
 import com.artcenter.communication.domain.NotificationCategory;
@@ -39,6 +40,7 @@ public class AuctionOutcomeService {
     private final AuctionRepository auctionRepository;
     private final BidRepository bidRepository;
     private final AuctionSaleOfferRepository offerRepository;
+    private final ArtworkRepository artworkRepository;
     private final CurrentUserPort currentUserPort;
     private final ApplicationEventPublisher eventPublisher;
     private final Duration responseDeadline;
@@ -48,6 +50,7 @@ public class AuctionOutcomeService {
             AuctionRepository auctionRepository,
             BidRepository bidRepository,
             AuctionSaleOfferRepository offerRepository,
+            ArtworkRepository artworkRepository,
             CurrentUserPort currentUserPort,
             ApplicationEventPublisher eventPublisher,
             @Value("${artcenter.auction.winner-response-deadline-hours:48}") long responseDeadlineHours,
@@ -59,6 +62,7 @@ public class AuctionOutcomeService {
         this.auctionRepository = auctionRepository;
         this.bidRepository = bidRepository;
         this.offerRepository = offerRepository;
+        this.artworkRepository = artworkRepository;
         this.currentUserPort = currentUserPort;
         this.eventPublisher = eventPublisher;
         this.responseDeadline = Duration.ofHours(responseDeadlineHours);
@@ -73,6 +77,10 @@ public class AuctionOutcomeService {
                 || auction.getEndsAt().isAfter(now)) {
             return false;
         }
+
+        artworkRepository.findByIdForUpdate(auction.getArtworkId())
+            .orElseThrow(() -> new DomainException(HttpStatus.NOT_FOUND,
+                "ARTWORK_NOT_FOUND", "The artwork associated with this auction could not be found."));
 
         Bid highestBid = bidRepository
                 .findFirstByAuctionIdAndStatusOrderByAmountDescCreatedAtAsc(
@@ -229,6 +237,9 @@ public class AuctionOutcomeService {
     }
 
     private void offerNextEligibleBid(Auction auction, Instant now) {
+        artworkRepository.findByIdForUpdate(auction.getArtworkId())
+            .orElseThrow(() -> new DomainException(HttpStatus.NOT_FOUND,
+                "ARTWORK_NOT_FOUND", "The artwork associated with this auction could not be found."));
         Set<UUID> alreadyOfferedBidders = new HashSet<>();
         for (AuctionSaleOffer previous : offerRepository.findAllByAuctionIdOrderByCreatedAtAscIdAsc(auction.getId())) {
             alreadyOfferedBidders.add(previous.getBidderId());

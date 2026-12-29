@@ -2,6 +2,8 @@ package com.artcenter.auction.application;
 
 import com.artcenter.auction.domain.Auction;
 import com.artcenter.auction.infrastructure.AuctionRepository;
+import com.artcenter.artwork.application.ArtworkStatusService;
+import com.artcenter.artwork.domain.AuctionParticipationStatus;
 import com.artcenter.common.exception.DomainException;
 import com.artcenter.common.ports.AuctionModerationPort;
 import com.artcenter.communication.application.PlatformNotificationEvent;
@@ -19,13 +21,16 @@ public class AuctionModerationService implements AuctionModerationPort {
 
     private final AuctionRepository auctionRepository;
     private final ApplicationEventPublisher eventPublisher;
+        private final ArtworkStatusService artworkStatusService;
 
     public AuctionModerationService(
             AuctionRepository auctionRepository,
-            ApplicationEventPublisher eventPublisher
+                        ApplicationEventPublisher eventPublisher,
+                        ArtworkStatusService artworkStatusService
     ) {
         this.auctionRepository = auctionRepository;
         this.eventPublisher = eventPublisher;
+                this.artworkStatusService = artworkStatusService;
     }
 
     @Override
@@ -38,7 +43,13 @@ public class AuctionModerationService implements AuctionModerationPort {
                         "The reported auction could not be found."
                 ));
 
-        auction.cancelForModeration();
+        auction.cancel("Cancelled following moderation review. Report " + reportId + ".", null, Instant.now());
+        artworkStatusService.transitionAuctionFromSchedule(
+                auction.getArtworkId(),
+                AuctionParticipationStatus.CANCELLED,
+                auction.getArtistId(),
+                auction.getCancellationReason()
+        );
         auctionRepository.save(auction);
 
         eventPublisher.publishEvent(new PlatformNotificationEvent(

@@ -10,6 +10,7 @@ import com.artcenter.auction.domain.BidStatus;
 import com.artcenter.auction.infrastructure.AuctionRepository;
 import com.artcenter.auction.infrastructure.AuctionSaleOfferRepository;
 import com.artcenter.auction.infrastructure.BidRepository;
+import com.artcenter.artwork.infrastructure.ArtworkRepository;
 import com.artcenter.identity.application.CurrentUserPort;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -34,6 +35,7 @@ class AuctionOutcomeServiceTest {
     private AuctionRepository auctionRepository;
     private BidRepository bidRepository;
     private AuctionSaleOfferRepository offerRepository;
+        private ArtworkRepository artworkRepository;
     private AuctionOutcomeService service;
     private Instant now;
     private Auction auction;
@@ -46,10 +48,12 @@ class AuctionOutcomeServiceTest {
         auctionRepository = mock(AuctionRepository.class);
         bidRepository = mock(BidRepository.class);
         offerRepository = mock(AuctionSaleOfferRepository.class);
+        artworkRepository = mock(ArtworkRepository.class);
         service = new AuctionOutcomeService(
                 auctionRepository,
                 bidRepository,
                 offerRepository,
+                artworkRepository,
                 mock(CurrentUserPort.class),
                 mock(ApplicationEventPublisher.class),
                 48,
@@ -57,6 +61,8 @@ class AuctionOutcomeServiceTest {
         );
         auction = activeAuction(new BigDecimal("150.00"));
         when(auctionRepository.findByIdForUpdate(auctionId)).thenReturn(Optional.of(auction));
+        when(artworkRepository.findByIdForUpdate(auction.getArtworkId()))
+                .thenReturn(Optional.of(mock(com.artcenter.artwork.domain.Artwork.class)));
         when(offerRepository.findAllByAuctionIdOrderByCreatedAtAscIdAsc(any(UUID.class)))
                 .thenReturn(List.of());
         when(offerRepository.save(any(AuctionSaleOffer.class)))
